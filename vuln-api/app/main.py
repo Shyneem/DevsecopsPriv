@@ -15,6 +15,8 @@ from .services.vuln_service import process_wazuh_vulnerabilities
 from .rate_limiter import limiter
 from .routers import auth_router, users_router, connections_router, vulns_router
 
+
+#Comentario para prueba de pipeline de Github en VIVO
 # Inicialización de tablas de base de datos
 Base.metadata.create_all(bind=engine)
 

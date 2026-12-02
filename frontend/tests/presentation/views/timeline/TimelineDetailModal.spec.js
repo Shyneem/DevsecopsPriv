@@ -375,4 +375,23 @@ describe('TimelineDetailModal.vue', () => {
     expect(rows[1].agent_name).toBe('A')
     expect(rows[2].agent_name).toBe('B')
   })
+
+  it('emits filter-agent and filter-cve when allowTableFilter is enabled', async () => {
+    const wrapper = mount(TimelineDetailModal, {
+      props: {
+        show: true,
+        eventData: mockEventData,
+        allowTableFilter: true
+      }
+    })
+
+    const linkButtons = wrapper.findAll('.modal-link-btn')
+    expect(linkButtons.length).toBeGreaterThanOrEqual(2)
+
+    await linkButtons[0].trigger('click')
+    expect(wrapper.emitted('filter-agent')).toBeTruthy()
+
+    await linkButtons[1].trigger('click')
+    expect(wrapper.emitted('filter-cve')).toBeTruthy()
+  })
 })

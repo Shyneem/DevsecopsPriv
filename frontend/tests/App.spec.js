@@ -110,21 +110,6 @@ describe('App.vue', () => {
         expect(localStorage.getItem('username')).toBeNull()
         expect(mockPush).toHaveBeenCalledWith('/login')
     })
-    it('navigates to timeline when clicking timeline link', async () => {
-    const wrapper = mount(App, {
-      global: {
-        stubs: ['router-view', 'router-link']
-      }
-    })
-
-    const timelineLink = wrapper.findAll('.nav-item').find(el =>
-      el.text().includes('Línea de Tiempo')
-    )
-
-    await timelineLink.trigger('click')
-
-    expect(mockPush).toHaveBeenCalledWith('/timeline')
-  })
 
   it('navigates to config-user when clicking administrar usuarios', async () => {
     const wrapper = mount(App, {
@@ -187,26 +172,13 @@ describe('App.vue', () => {
     expect(wrapper.text()).toContain('sebastian')
 
     localStorage.setItem('username', 'clau')
-    mockRoute.name = 'Timeline'
-    mockRoute.path = '/timeline'
+    mockRoute.name = 'ConfigUser'
+    mockRoute.path = '/config-user'
 
     await nextTick()
 
     expect(wrapper.text()).toContain('clau')
 })
-
-  it('shows route title for Timeline', () => {
-    mockRoute.name = 'Timeline'
-    mockRoute.path = '/timeline'
-
-    const wrapper = mount(App, {
-      global: {
-        stubs: ['router-view', 'router-link']
-      }
-    })
-
-    expect(wrapper.find('.header-title').text()).toBe('Linea de tiempo')
-  })
 
   it('shows route title for ConfigWazuh', () => {
     mockRoute.name = 'ConfigWazuh'

@@ -514,5 +514,66 @@ describe('useTimelineData', () => {
       expect(firstSlot.byCve['CVE-2024-9999']).toBeDefined()
       expect(firstSlot.byCve['CVE-2024-9999'].total).toBe(1)
     })
+
+    it('supports buildFromVulns, rebuildFromCache, allowAllConnections and optional unified filters', async () => {
+      const unifiedTimeline = useTimelineData({
+        ...defaultProps,
+        selectedConnection: ref(''),
+        selectedPackages: ref(['openssl']),
+        selectedSeverities: ref(['CRITICAL']),
+        selectedStatus: ref('ACTIVE'),
+        searchQuery: ref('CVE-2024'),
+        scoreMin: ref(8),
+        scoreMax: ref(10),
+        activePreset: ref('custom'),
+        allowAllConnections: true
+      })
+
+      const res = unifiedTimeline.buildFromVulns([
+        {
+          id: 1,
+          connection_id: 1,
+          agent_name: 'srv-01',
+          cve_id: 'CVE-2024-9999',
+          package_name: 'openssl',
+          severity: 'CRITICAL',
+          status: 'ACTIVE',
+          score_base: 9.8,
+          dwell_time_days: 3.5,
+          first_seen: '2026-10-30T10:00:00Z',
+          last_seen: '2026-11-01T10:00:00Z',
+          history: [{ timestamp: '2026-10-30T10:00:00Z', action: 'DETECTED' }]
+        },
+        {
+          id: 2,
+          connection_id: 1,
+          agent_name: 'srv-02',
+          cve_id: 'CVE-2024-1111',
+          package_name: 'curl',
+          severity: 'LOW',
+          status: 'RESOLVED',
+          score_base: 3.0,
+          first_seen: '2026-10-30T10:00:00Z',
+          last_seen: '2026-11-01T10:00:00Z',
+          history: []
+        }
+      ])
+
+      expect(res.initialZoom).toBe(2)
+      expect(unifiedTimeline.latestSnap.value.total).toBe(1)
+      expect(unifiedTimeline.avgDwellTimeDays.value).toBe(3.5)
+
+      // Rebuild from cache after changing period
+      defaultProps.period.value = '24h'
+      const cachedRes = unifiedTimeline.rebuildFromCache()
+      expect(cachedRes.initialZoom).toBe(4)
+
+      // Fetch without selectedConnection when allowAllConnections is true
+      vulnService.getVulns.mockResolvedValueOnce({ data: [] })
+      await unifiedTimeline.build()
+      expect(vulnService.getVulns).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'ACTIVE', severity: 'CRITICAL', search: 'CVE-2024', packageName: 'openssl' })
+      )
+    })
   })
 })

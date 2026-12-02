@@ -32,8 +32,30 @@
           <tbody>
             <tr v-for="vuln in rows" :key="vuln.id + '-' + vuln.cve_id">
               <td>{{ vuln.connection_name }}</td>
-              <td><strong>{{ vuln.agent_name }}</strong></td>
-              <td><code>{{ vuln.cve_id }}</code></td>
+              <td>
+                <button
+                  v-if="allowTableFilter && vuln.agent_name"
+                  type="button"
+                  class="modal-link-btn"
+                  @click="emit('filter-agent', vuln.agent_name)"
+                  title="Filtrar tabla principal por este equipo"
+                >
+                  <strong>{{ vuln.agent_name }}</strong>
+                </button>
+                <strong v-else>{{ vuln.agent_name }}</strong>
+              </td>
+              <td>
+                <button
+                  v-if="allowTableFilter && vuln.cve_id"
+                  type="button"
+                  class="modal-link-btn"
+                  @click="emit('filter-cve', vuln.cve_id)"
+                  title="Filtrar tabla principal por este CVE"
+                >
+                  <code>{{ vuln.cve_id }}</code>
+                </button>
+                <code v-else>{{ vuln.cve_id }}</code>
+              </td>
               <td>
                 <span class="sev-badge" :class="getSeverityCategory(vuln.severity)">
                   {{ vuln.severity }}
@@ -80,10 +102,11 @@ import {
 
 const props = defineProps({
   show: { type: Boolean, default: false },
-  eventData: { type: Object, default: null }
+  eventData: { type: Object, default: null },
+  allowTableFilter: { type: Boolean, default: false }
 })
 
-const emit = defineEmits(['close'])
+const emit = defineEmits(['close', 'filter-agent', 'filter-cve'])
 
 const search = ref('')
 const sortKey = ref('status')
@@ -175,4 +198,20 @@ const rows = computed(() => {
 }
 .status-active { background: #fee2e2; color: #991b1b; }
 .status-resolved { background: #dcfce7; color: #166534; }
+
+.modal-link-btn {
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0.1rem 0.25rem;
+  border-radius: 4px;
+  text-decoration: underline dotted var(--primary);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.modal-link-btn:hover {
+  background: rgba(110, 164, 42, 0.12);
+  color: var(--primary-hover);
+}
 </style>

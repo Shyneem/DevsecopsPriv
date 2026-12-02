@@ -301,4 +301,45 @@ describe('TimelineCanvas.vue', () => {
     expect(wrapper.text()).toContain('CVE-2023-1111')
     expect(wrapper.text()).not.toContain('CVE-2023-2222')
   })
+
+  it('emits filter-agent and filter-cve and highlights focused row when interactiveFilter is true', async () => {
+    const agentWrapper = mount(TimelineCanvas, {
+      props: {
+        allSlots: visibleSlots,
+        visibleSlots,
+        paintedCount: 1,
+        activeZoom: { label: '30D', slotHours: 24 },
+        agentSummaryList,
+        cveSummaryList,
+        viewMode: 'agent',
+        interactiveFilter: true,
+        focusedAgent: 'srv-web'
+      }
+    })
+
+    expect(agentWrapper.find('.swimlane-row-focused').exists()).toBe(true)
+    const agentFilterBtns = agentWrapper.findAll('.entity-filter-btn')
+    expect(agentFilterBtns[0].text()).toContain('Filtrando tabla')
+    await agentFilterBtns[1].trigger('click')
+    expect(agentWrapper.emitted('filter-agent')[0]).toEqual(['srv-db'])
+
+    const cveWrapper = mount(TimelineCanvas, {
+      props: {
+        allSlots: visibleSlots,
+        visibleSlots,
+        paintedCount: 1,
+        activeZoom: { label: '30D', slotHours: 24 },
+        agentSummaryList,
+        cveSummaryList,
+        viewMode: 'cve',
+        interactiveFilter: true,
+        focusedCve: 'CVE-2023-1111'
+      }
+    })
+
+    expect(cveWrapper.find('.swimlane-row-focused').exists()).toBe(true)
+    const cveFilterBtn = cveWrapper.find('.entity-filter-btn')
+    await cveFilterBtn.trigger('click')
+    expect(cveWrapper.emitted('filter-cve')[0]).toEqual(['CVE-2023-1111'])
+  })
 })

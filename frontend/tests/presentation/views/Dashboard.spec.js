@@ -1082,15 +1082,16 @@ describe('Dashboard.vue', () => {
 
         it('triggers search with debounce and clears search', async () => {
             vi.useFakeTimers()
-            vulnService.getVulns.mockResolvedValueOnce(paginatedResponse)
+            vulnService.getVulns.mockResolvedValue(paginatedResponse)
             const wrapper = mount(Dashboard)
             await flushPromises()
 
-            vulnService.getVulns.mockResolvedValueOnce(paginatedResponse)
+            const callsAfterMount = vulnService.getVulns.mock.calls.length
             wrapper.vm.searchQuery = 'openssl'
             wrapper.vm.onSearchInput()
 
-            expect(vulnService.getVulns).toHaveBeenCalledTimes(1)
+            // Debounce has not fired yet
+            expect(vulnService.getVulns).toHaveBeenCalledTimes(callsAfterMount)
 
             vi.advanceTimersByTime(350)
             await flushPromises()
@@ -1099,7 +1100,6 @@ describe('Dashboard.vue', () => {
                 expect.objectContaining({ search: 'openssl', page: 1 })
             )
 
-            vulnService.getVulns.mockResolvedValueOnce(paginatedResponse)
             wrapper.vm.clearSearch()
             await flushPromises()
 
@@ -1160,6 +1160,145 @@ describe('Dashboard.vue', () => {
             expect(vulnService.getVulns).toHaveBeenLastCalledWith(
                 expect.objectContaining({ severity: 'CRITICAL,HIGH' })
             )
+        })
+    })
+
+    describe('Unified Dashboard + Timeline integration', () => {
+        const paginatedWithTimeline = {
+            data: {
+                items: [
+                    {
+                        id: 201,
+                        connection_id: 1,
+                        connection_name: 'Cluster Main',
+                        severity: 'critical',
+                        status: 'ACTIVE',
+                        cve_id: 'CVE-2026-1001',
+                        first_seen: new Date(Date.now() - 86400000 * 2).toISOString(),
+                        last_seen: new Date().toISOString(),
+                        dwell_time_days: 2.0,
+                        agent_name: 'db-master',
+                        package_name: 'postgresql',
+                        package_version: '15.2',
+                        score_base: 9.8,
+                        history: [
+                            { timestamp: new Date(Date.now() - 86400000).toISOString(), action: 'DETECTED' }
+                        ]
+                    }
+                ],
+                total: 12,
+                page: 1,
+                page_size: 50,
+                total_pages: 1
+            }
+        }
+
+        it('switches between split, timeline, and table layout modes', async () => {
+            vulnService.getVulns.mockResolvedValue({ data: mockVulns })
+            const wrapper = mount(Dashboard)
+            await flushPromises()
+
+            expect(wrapper.vm.layoutMode).toBe('split')
+            expect(wrapper.find('.unified-timeline-section').exists()).toBe(true)
+            expect(wrapper.find('.vuln-table').exists()).toBe(true)
+
+            const timelineTab = wrapper.findAll('.layout-btn').find(b => b.text().includes('Timeline'))
+            await timelineTab.trigger('click')
+            expect(wrapper.vm.layoutMode).toBe('timeline')
+            expect(wrapper.find('.unified-timeline-section').exists()).toBe(true)
+            expect(wrapper.find('.vuln-table').exists()).toBe(false)
+
+            const tableTab = wrapper.findAll('.layout-btn').find(b => b.text().includes('Tabla'))
+            await tableTab.trigger('click')
+            expect(wrapper.vm.layoutMode).toBe('table')
+            expect(wrapper.find('.unified-timeline-section').exists()).toBe(false)
+            expect(wrapper.find('.vuln-table').exists()).toBe(true)
+        })
+
+        it('filters table when toggling agent or CVE from timeline swimlanes and clears pill', async () => {
+            vulnService.getVulns.mockImplementation(params => {
+                if (params && params.limit) {
+                    return Promise.resolve({ data: paginatedWithTimeline.data.items })
+                }
+                return Promise.resolve(paginatedWithTimeline)
+            })
+
+            const wrapper = mount(Dashboard)
+            await flushPromises()
+
+            // Set layout to timeline first to test auto-switching back to split
+            wrapper.vm.layoutMode = 'timeline'
+            await wrapper.vm.$nextTick()
+
+            wrapper.vm.toggleTimelineEntityFilter('agent', 'db-master')
+            await flushPromises()
+
+            expect(wrapper.vm.layoutMode).toBe('split')
+            expect(wrapper.vm.timelineFocusFilter).toEqual({ type: 'agent', value: 'db-master' })
+            expect(vulnService.getVulns).toHaveBeenCalledWith(
+                expect.objectContaining({ agentName: 'db-master', page: 1 })
+            )
+            expect(wrapper.find('.active-filters-strip').text()).toContain('db-master')
+
+            // Toggle same agent off
+            wrapper.vm.toggleTimelineEntityFilter('agent', 'db-master')
+            await flushPromises()
+            expect(wrapper.vm.timelineFocusFilter).toBeNull()
+
+            // Filter by CVE
+            wrapper.vm.toggleTimelineEntityFilter('cve', 'CVE-2026-1001')
+            await flushPromises()
+            expect(vulnService.getVulns).toHaveBeenCalledWith(
+                expect.objectContaining({ cveId: 'CVE-2026-1001', page: 1 })
+            )
+        })
+
+        it('computes unified KPIs, rebuilds timeline period, opens modal and dismisses chips', async () => {
+            vulnService.getVulns.mockResolvedValue({ data: mockVulns })
+            const wrapper = mount(Dashboard)
+            await flushPromises()
+
+            expect(wrapper.find('.unified-kpi-strip').exists()).toBe(true)
+            expect(wrapper.vm.kpiUniqueAgentsCount).toBeGreaterThanOrEqual(1)
+
+            wrapper.vm.setTimelinePeriod('30d')
+            await wrapper.vm.$nextTick()
+            expect(wrapper.vm.timelinePeriod).toBe('30d')
+
+            // Open slot modal filtered by agent and CVE
+            const fakeSlot = {
+                startMs: Date.now() - 3600000,
+                cardLabel: '02/12 2026',
+                details: [
+                    { id: 1, agent_name: 'Agent-1', cve_id: 'CVE-2023-1234', status: 'ACTIVE' },
+                    { id: 2, agent_name: 'Agent-2', cve_id: 'CVE-2022-0001', status: 'RESOLVED' }
+                ]
+            }
+            wrapper.vm.openTimelineModal(fakeSlot, { agent: 'Agent-1' })
+            expect(wrapper.vm.timelineModalOpen).toBe(true)
+            expect(wrapper.vm.timelineSelectedEvent.details).toHaveLength(1)
+
+            wrapper.vm.openTimelineModal(fakeSlot, { cve: 'CVE-2022-0001' })
+            expect(wrapper.vm.timelineSelectedEvent.details).toHaveLength(1)
+
+            wrapper.vm.openTimelineModal(fakeSlot)
+            expect(wrapper.vm.timelineSelectedEvent.details).toHaveLength(2)
+
+            // Active filter chip removal
+            wrapper.vm.selectedConnection = 1
+            wrapper.vm.selectedStatus = 'ACTIVE'
+            wrapper.vm.selectedSeverities = ['CRITICAL']
+            wrapper.vm.searchQuery = 'bash'
+            await wrapper.vm.$nextTick()
+
+            const chips = wrapper.vm.activeFilterChips
+            expect(chips.length).toBeGreaterThanOrEqual(4)
+            chips.forEach(c => {
+                if (c.removable) c.onRemove()
+            })
+            await wrapper.vm.$nextTick()
+            expect(wrapper.vm.selectedConnection).toBe('')
+            expect(wrapper.vm.selectedStatus).toBe('')
         })
     })
 })

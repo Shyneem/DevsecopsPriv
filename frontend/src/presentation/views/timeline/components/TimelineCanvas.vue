@@ -131,7 +131,12 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="agent in filteredAgents" :key="agent.name" class="swimlane-row">
+            <tr
+              v-for="agent in filteredAgents"
+              :key="agent.name"
+              class="swimlane-row"
+              :class="{ 'swimlane-row-focused': focusedAgent === agent.name }"
+            >
               <td class="td-entity sticky-col">
                 <div class="entity-info">
                   <div class="entity-name-row">
@@ -156,6 +161,15 @@
                       {{ agent.severities.low }} B
                     </span>
                   </div>
+                  <button
+                    v-if="interactiveFilter"
+                    type="button"
+                    class="entity-filter-btn"
+                    :class="{ active: focusedAgent === agent.name }"
+                    @click="emit('filter-agent', agent.name)"
+                  >
+                    {{ focusedAgent === agent.name ? '✓ Filtrando tabla' : '🔍 Filtrar tabla' }}
+                  </button>
                 </div>
               </td>
 
@@ -262,7 +276,12 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="cve in filteredCves" :key="cve.cve_id" class="swimlane-row">
+            <tr
+              v-for="cve in filteredCves"
+              :key="cve.cve_id"
+              class="swimlane-row"
+              :class="{ 'swimlane-row-focused': focusedCve === cve.cve_id }"
+            >
               <td class="td-entity sticky-col">
                 <div class="entity-info">
                   <div class="entity-cve-header">
@@ -285,6 +304,15 @@
                   <div v-if="cve.package_name" class="entity-package" :title="cve.package_name">
                     📦 {{ cve.package_name }}
                   </div>
+                  <button
+                    v-if="interactiveFilter"
+                    type="button"
+                    class="entity-filter-btn"
+                    :class="{ active: focusedCve === cve.cve_id }"
+                    @click="emit('filter-cve', cve.cve_id)"
+                  >
+                    {{ focusedCve === cve.cve_id ? '✓ Filtrando tabla' : '🔍 Filtrar tabla' }}
+                  </button>
                 </div>
               </td>
 
@@ -369,7 +397,10 @@ const props = defineProps({
   canZoomOut: { type: Boolean, default: false },
   agentSummaryList: { type: Array, default: () => [] },
   cveSummaryList: { type: Array, default: () => [] },
-  viewMode: { type: String, default: 'global' }
+  viewMode: { type: String, default: 'global' },
+  interactiveFilter: { type: Boolean, default: false },
+  focusedAgent: { type: String, default: '' },
+  focusedCve: { type: String, default: '' }
 })
 
 const emit = defineEmits([
@@ -378,7 +409,9 @@ const emit = defineEmits([
   'zoom-in',
   'zoom-out',
   'open-slot',
-  'update:viewMode'
+  'update:viewMode',
+  'filter-agent',
+  'filter-cve'
 ])
 
 const currentViewMode = ref(props.viewMode || 'global')
@@ -1090,6 +1123,40 @@ thead .sticky-col {
 .sev-tag.high { background: #ea580c; color: #fff; }
 .sev-tag.medium { background: #eab308; color: #78350f; }
 .sev-tag.low { background: #3b82f6; color: #fff; }
+
+.swimlane-row-focused td {
+  background-color: rgba(110, 164, 42, 0.08);
+}
+
+.swimlane-row-focused .td-entity {
+  box-shadow: inset 4px 0 0 var(--primary);
+}
+
+.entity-filter-btn {
+  margin-top: 0.35rem;
+  align-self: flex-start;
+  padding: 0.22rem 0.55rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-dark);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.entity-filter-btn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: rgba(110, 164, 42, 0.1);
+}
+
+.entity-filter-btn.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
 
 .swimlane-empty {
   padding: 2.5rem;

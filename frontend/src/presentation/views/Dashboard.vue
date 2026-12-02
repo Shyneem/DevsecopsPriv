@@ -5,7 +5,6 @@
       <div>
         <div class="title-row">
           <h1 class="title">Panorama de Amenazas</h1>
-          <span class="unified-badge">Vista Unificada</span>
         </div>
         <p class="subtitle">Consola integrada de vulnerabilidades reportadas por Wazuh y trazabilidad forense temporal.</p>
       </div>
@@ -19,7 +18,7 @@
             :aria-selected="layoutMode === 'split'"
             @click="layoutMode = 'split'"
           >
-            📐 Dividida
+            Dividida
           </button>
           <button
             type="button"
@@ -29,7 +28,7 @@
             :aria-selected="layoutMode === 'timeline'"
             @click="layoutMode = 'timeline'"
           >
-            📈 Timeline
+            Timeline
           </button>
           <button
             type="button"
@@ -39,7 +38,7 @@
             :aria-selected="layoutMode === 'table'"
             @click="layoutMode = 'table'"
           >
-            📋 Tabla
+            Tabla
           </button>
         </div>
 
@@ -235,7 +234,7 @@
 
     <!-- Barra de Píldoras de Filtros Activos (Sincronización Unificada) -->
     <div v-if="!loading && activeFilterChips.length > 0" class="active-filters-strip">
-      <span class="afs-label">⚡ Filtro activo:</span>
+      <span class="afs-label">Filtro activo:</span>
       <div
         v-for="chip in activeFilterChips"
         :key="chip.id"
@@ -724,7 +723,7 @@ const activeFilterChips = computed(() => {
   if (activePreset.value === 'critical' && !selectedStatus.value && selectedSeverities.value.length === 0) {
     chips.push({
       id: 'preset-critical',
-      label: '🔥 Críticas Activas (Alta Prioridad)',
+      label: 'Críticas Activas (Alta Prioridad)',
       variant: 'pill-danger',
       removable: true,
       onRemove: () => setPreset('all')
@@ -734,7 +733,7 @@ const activeFilterChips = computed(() => {
   if (selectedConnection.value) {
     chips.push({
       id: 'conn',
-      label: `🔌 Conexión: ${getTimelineConnectionName() || selectedConnection.value}`,
+      label: `Conexión: ${getTimelineConnectionName() || selectedConnection.value}`,
       variant: 'pill-default',
       removable: true,
       onRemove: () => {

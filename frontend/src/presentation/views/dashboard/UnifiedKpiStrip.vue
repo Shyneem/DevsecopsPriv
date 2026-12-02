@@ -9,7 +9,6 @@
     >
       <div class="kpi-top">
         <span class="kpi-label">Total en Vista</span>
-        <span class="kpi-icon">📚</span>
       </div>
       <div class="kpi-main">
         <span class="kpi-val">{{ formatNum(totalInScope) }}</span>
@@ -29,7 +28,6 @@
     >
       <div class="kpi-top">
         <span class="kpi-label kpi-label-danger">Críticas Activas</span>
-        <span class="kpi-icon">🔥</span>
       </div>
       <div class="kpi-main">
         <span class="kpi-val kpi-val-danger">{{ formatNum(criticalActiveCount) }}</span>
@@ -41,7 +39,6 @@
     <div class="kpi-card">
       <div class="kpi-top">
         <span class="kpi-label">Dwell Time Promedio</span>
-        <span class="kpi-icon">⏱️</span>
       </div>
       <div class="kpi-main">
         <span class="kpi-val">{{ formattedDwell }}</span>
@@ -53,7 +50,6 @@
     <div class="kpi-card kpi-success">
       <div class="kpi-top">
         <span class="kpi-label">Alcance Temporal</span>
-        <span class="kpi-icon">🖥️</span>
       </div>
       <div class="kpi-main">
         <span class="kpi-val">{{ formatNum(uniqueAgentsCount) }}</span>

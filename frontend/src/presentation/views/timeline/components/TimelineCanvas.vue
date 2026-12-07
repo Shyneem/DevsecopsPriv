@@ -91,7 +91,9 @@
     <div v-else-if="currentViewMode === 'agent'" class="swimlane-view">
       <div class="swimlane-subbar">
         <div class="search-box">
+          <label class="visually-hidden" for="agent-timeline-search">Buscar equipo o agente</label>
           <input
+            id="agent-timeline-search"
             type="text"
             v-model="agentSearch"
             placeholder="Buscar equipo / agente..."
@@ -234,13 +236,16 @@
     <div v-else-if="currentViewMode === 'cve'" class="swimlane-view">
       <div class="swimlane-subbar">
         <div class="search-box">
+          <label class="visually-hidden" for="cve-timeline-search">Buscar CVE o software</label>
           <input
+            id="cve-timeline-search"
             type="text"
             v-model="cveSearch"
             placeholder="Buscar por CVE o software..."
             class="swimlane-input"
           />
-          <select v-model="cveSeverityFilter" class="swimlane-select">
+          <label class="visually-hidden" for="cve-severity-filter">Filtrar por severidad</label>
+          <select id="cve-severity-filter" v-model="cveSeverityFilter" class="swimlane-select">
             <option value="">Todas las severidades</option>
             <option value="critical">Crítica</option>
             <option value="high">Alta</option>
@@ -474,6 +479,18 @@ const getCveSeverityClass = cveId => {
 </script>
 
 <style scoped>
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .timeline-card {
   padding: 0;
   overflow: hidden;

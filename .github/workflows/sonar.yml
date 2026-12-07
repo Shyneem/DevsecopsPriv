@@ -31,13 +31,14 @@ jobs:
           python -m pip install bandit semgrep
 
       - name: SAST - Bandit
-        run: bandit -r vuln-api/app -lll -f json -o reports/bandit.json
+        run: bandit -r vuln-api/app -ll -f json -o reports/bandit.json
 
       - name: SAST - Semgrep
         run: >-
           semgrep scan
           --config p/security-audit
           --config p/owasp-top-ten
+          --config .semgrep/owasp-wazuh-rules.yml
           --severity ERROR
           --error
           --json

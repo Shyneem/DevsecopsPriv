@@ -230,6 +230,11 @@ def sync_all_connections(db: Session) -> List[Dict[str, Any]]:
     return results
 
 
+def _escape_like_pattern(value: str) -> str:
+    """Escapa caracteres comodín de LIKE/ILIKE para evitar abuso de patrones en filtros."""
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 def list_vulns(
     db: Session,
     connection_id: Optional[int] = None,
@@ -277,24 +282,28 @@ def list_vulns(
         elif len(stat_list) > 1:
             query = query.filter(func.upper(WazuhVulnerability.status).in_(stat_list))
     if agent_id:
-        query = query.filter(WazuhVulnerability.agent_id == agent_id)
+        query = query.filter(WazuhVulnerability.agent_id == agent_id.strip())
     if agent_name:
-        query = query.filter(WazuhVulnerability.agent_name.ilike(f"%{agent_name}%"))
+        safe_agent_name = _escape_like_pattern(agent_name.strip())
+        query = query.filter(WazuhVulnerability.agent_name.ilike(f"%{safe_agent_name}%", escape="\\"))
     if cve_id:
-        query = query.filter(WazuhVulnerability.cve_id.ilike(f"%{cve_id}%"))
+        safe_cve_id = _escape_like_pattern(cve_id.strip())
+        query = query.filter(WazuhVulnerability.cve_id.ilike(f"%{safe_cve_id}%", escape="\\"))
     if package_name:
-        query = query.filter(WazuhVulnerability.package_name.ilike(f"%{package_name}%"))
+        safe_pkg_name = _escape_like_pattern(package_name.strip())
+        query = query.filter(WazuhVulnerability.package_name.ilike(f"%{safe_pkg_name}%", escape="\\"))
 
     # 3. Búsqueda libre multi-columna
     if search:
-        search_term = f"%{search}%"
+        safe_search = _escape_like_pattern(search.strip())
+        search_term = f"%{safe_search}%"
         query = query.filter(
             or_(
-                WazuhVulnerability.cve_id.ilike(search_term),
-                WazuhVulnerability.package_name.ilike(search_term),
-                WazuhVulnerability.agent_name.ilike(search_term),
-                WazuhVulnerability.agent_id.ilike(search_term),
-                WazuhVulnerability.description.ilike(search_term),
+                WazuhVulnerability.cve_id.ilike(search_term, escape="\\"),
+                WazuhVulnerability.package_name.ilike(search_term, escape="\\"),
+                WazuhVulnerability.agent_name.ilike(search_term, escape="\\"),
+                WazuhVulnerability.agent_id.ilike(search_term, escape="\\"),
+                WazuhVulnerability.description.ilike(search_term, escape="\\"),
             )
         )
 

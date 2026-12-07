@@ -1,0 +1,125 @@
+rules:
+  - id: python-sqli-raw-sqlalchemy
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Posible SQL Injection: no construyas consultas SQL dinámicas con f-strings,
+      concatenación o .format() dentro de text() o execute(). Usa consultas ORM
+      parametrizadas.
+    metadata:
+      category: security
+      owasp: "A03:2021 - Injection"
+      cwe: "CWE-89"
+    patterns:
+      - pattern-either:
+          - pattern: sqlalchemy.text(f"...")
+          - pattern: text(f"...")
+          - pattern: $DB.execute(f"...", ...)
+          - pattern: $DB.execute($Q + $VAR, ...)
+          - pattern: $DB.execute("...".format(...), ...)
+          - pattern: text("...".format(...))
+
+  - id: python-nosqli-unsafe-operators
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Posible NoSQL Injection: evita construir operadores dinámicos ($where, $regex,
+      $ne) directamente desde datos de entrada sin validación estricta.
+    metadata:
+      category: security
+      owasp: "A03:2021 - Injection"
+      cwe: "CWE-943"
+    patterns:
+      - pattern-either:
+          - pattern: '{"$where": $X}'
+          - pattern: '{"$regex": $X}'
+
+  - id: python-command-injection
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Posible Command Injection: evita os.system, os.popen y subprocess con
+      shell=True.
+    metadata:
+      category: security
+      owasp: "A03:2021 - Injection"
+      cwe: "CWE-78"
+    patterns:
+      - pattern-either:
+          - pattern: os.system(...)
+          - pattern: os.popen(...)
+          - pattern: subprocess.run(..., shell=True, ...)
+          - pattern: subprocess.Popen(..., shell=True, ...)
+          - pattern: subprocess.call(..., shell=True, ...)
+          - pattern: subprocess.check_output(..., shell=True, ...)
+
+  - id: python-insecure-deserialization
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Posible Insecure Deserialization o ejecución dinámica: evita pickle,
+      marshal, yaml.load inseguro, eval o exec.
+    metadata:
+      category: security
+      owasp: "A08:2021 - Software and Data Integrity Failures"
+      cwe: "CWE-502"
+    patterns:
+      - pattern-either:
+          - pattern: pickle.loads(...)
+          - pattern: pickle.load(...)
+          - pattern: marshal.loads(...)
+          - pattern: marshal.load(...)
+          - pattern: yaml.load($DATA)
+          - pattern: yaml.unsafe_load(...)
+          - pattern: eval(...)
+          - pattern: exec(...)
+
+  - id: wazuh-tls-disabled
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Validación TLS/SSL deshabilitada hacia la API de Wazuh o servicios
+      externos. Usa verificación de certificados y TLSv1.2+.
+    metadata:
+      category: security
+      owasp: "A02:2021 - Cryptographic Failures"
+      cwe: "CWE-295"
+    patterns:
+      - pattern-either:
+          - pattern: requests.$METHOD(..., verify=False, ...)
+          - pattern: $SESSION.$METHOD(..., verify=False, ...)
+          - pattern: ssl._create_unverified_context(...)
+          - pattern: $CTX.verify_mode = ssl.CERT_NONE
+          - pattern: $CTX.check_hostname = False
+
+  - id: wazuh-weak-tls-version
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Versión TLS obsoleta/insegura detectada. Exige TLSv1.2 o superior.
+    metadata:
+      category: security
+      owasp: "A02:2021 - Cryptographic Failures"
+      cwe: "CWE-326"
+    patterns:
+      - pattern-either:
+          - pattern: ssl.PROTOCOL_TLSv1
+          - pattern: ssl.PROTOCOL_TLSv1_1
+          - pattern: ssl.TLSVersion.TLSv1
+          - pattern: ssl.TLSVersion.TLSv1_1
+
+  - id: frontend-xss-dangerous-sinks
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      Posible XSS o ejecución dinámica insegura en frontend: evita innerHTML,
+      eval() y new Function().
+    metadata:
+      category: security
+      owasp: "A03:2021 - Injection"
+      cwe: "CWE-79"
+    patterns:
+      - pattern-either:
+          - pattern: $EL.innerHTML = ...
+          - pattern: eval(...)
+          - pattern: new Function(...)

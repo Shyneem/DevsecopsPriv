@@ -77,7 +77,9 @@
           <circle cx="11" cy="11" r="8"></circle>
           <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
         </svg>
+        <label class="visually-hidden" for="dashboard-search">Buscar vulnerabilidades</label>
         <input
+          id="dashboard-search"
           type="text"
           v-model="searchQuery"
           @input="onSearchInput"
@@ -125,16 +127,16 @@
     <div v-show="showFilters" class="card filter-panel">
       <div class="filter-row">
         <div class="f-group">
-          <label>Conexión Wazuh</label>
-          <select v-model="selectedConnection" @change="onConnectionChange" class="filter-input">
+          <label for="connection-filter">Conexión Wazuh</label>
+          <select id="connection-filter" v-model="selectedConnection" @change="onConnectionChange" class="filter-input">
             <option value="">Todas las conexiones</option>
             <option v-for="conn in connections" :key="conn.id" :value="conn.id">{{ conn.name }}</option>
           </select>
         </div>
 
         <div class="f-group">
-          <label>Estado</label>
-          <select v-model="selectedStatus" class="filter-input">
+          <label for="status-filter">Estado</label>
+          <select id="status-filter" v-model="selectedStatus" class="filter-input">
             <option value="">Todos los estados</option>
             <option value="ACTIVE">Activas (Sin resolver)</option>
             <option value="RESOLVED">Resueltas</option>
@@ -142,13 +144,14 @@
         </div>
 
         <div class="f-group popover-wrap" v-click-outside="() => (dropdowns.agents = false)">
-          <label>Agentes</label>
-          <button class="filter-input dd-btn" @click="dropdowns.agents = !dropdowns.agents" :disabled="!agentOptions.length">
+          <span class="filter-label">Agentes</span>
+          <button class="filter-input dd-btn" aria-label="Agentes" @click="dropdowns.agents = !dropdowns.agents" :disabled="!agentOptions.length">
             <span>{{ selectedAgents.length ? selectedAgents.length + ' sel.' : 'Todos' }}</span>
             <span>▼</span>
           </button>
           <div v-if="dropdowns.agents" class="dd-panel fade-in">
-            <input type="text" v-model="search.agent" placeholder="Buscar agente..." class="dd-search">
+            <label class="visually-hidden" for="agent-filter-search">Buscar agente</label>
+            <input id="agent-filter-search" type="text" v-model="search.agent" placeholder="Buscar agente..." class="dd-search">
             <div class="dd-actions">
               <span @click="selectedAgents = [...agentOptions]">Todos</span>
               <span @click="selectedAgents = []">Limpiar</span>
@@ -162,13 +165,14 @@
         </div>
 
         <div class="f-group popover-wrap" v-click-outside="() => (dropdowns.vulns = false)">
-          <label>CVE ID</label>
-          <button class="filter-input dd-btn" @click="dropdowns.vulns = !dropdowns.vulns" :disabled="!vulnOptions.length">
+          <span class="filter-label">CVE ID</span>
+          <button class="filter-input dd-btn" aria-label="CVE ID" @click="dropdowns.vulns = !dropdowns.vulns" :disabled="!vulnOptions.length">
             <span>{{ selectedVulns.length ? selectedVulns.length + ' sel.' : 'Todas' }}</span>
             <span>▼</span>
           </button>
           <div v-if="dropdowns.vulns" class="dd-panel fade-in">
-            <input type="text" v-model="search.vuln" placeholder="Buscar CVE..." class="dd-search">
+            <label class="visually-hidden" for="cve-filter-search">Buscar CVE</label>
+            <input id="cve-filter-search" type="text" v-model="search.vuln" placeholder="Buscar CVE..." class="dd-search">
             <div class="dd-actions">
               <span @click="selectedVulns = [...vulnOptions]">Todas</span>
               <span @click="selectedVulns = []">Limpiar</span>
@@ -182,13 +186,14 @@
         </div>
 
         <div class="f-group popover-wrap" v-click-outside="() => (dropdowns.packages = false)">
-          <label>Software Afectado</label>
-          <button class="filter-input dd-btn" @click="dropdowns.packages = !dropdowns.packages" :disabled="!packageOptions.length">
+          <span class="filter-label">Software Afectado</span>
+          <button class="filter-input dd-btn" aria-label="Software afectado" @click="dropdowns.packages = !dropdowns.packages" :disabled="!packageOptions.length">
             <span>{{ selectedPackages.length ? selectedPackages.length + ' sel.' : 'Todos' }}</span>
             <span>▼</span>
           </button>
           <div v-if="dropdowns.packages" class="dd-panel fade-in">
-            <input type="text" v-model="search.package" placeholder="Buscar software..." class="dd-search">
+            <label class="visually-hidden" for="package-filter-search">Buscar software</label>
+            <input id="package-filter-search" type="text" v-model="search.package" placeholder="Buscar software..." class="dd-search">
             <div class="dd-actions">
               <span @click="selectedPackages = [...packageOptions]">Todos</span>
               <span @click="selectedPackages = []">Limpiar</span>
@@ -202,8 +207,8 @@
         </div>
 
         <div class="f-group popover-wrap" v-click-outside="() => (dropdowns.severity = false)">
-          <label>Severidad</label>
-          <button class="filter-input dd-btn" @click="dropdowns.severity = !dropdowns.severity" :disabled="!severityOptions.length">
+          <span class="filter-label">Severidad</span>
+          <button class="filter-input dd-btn" aria-label="Severidad" @click="dropdowns.severity = !dropdowns.severity" :disabled="!severityOptions.length">
             <span>{{ selectedSeverities.length && selectedSeverities.length < severityOptions.length ? selectedSeverities.length + ' sel.' : (activePreset === 'critical' && selectedSeverities.length === 0 ? 'CRITICAL (defecto)' : 'Todas') }}</span>
             <span>▼</span>
           </button>
@@ -222,11 +227,13 @@
         </div>
 
         <div class="f-group">
-          <label>Score CVSS (Base)</label>
+          <span class="filter-label">Score CVSS (Base)</span>
           <div class="range-inputs">
-            <input type="number" v-model.number="scoreMin" min="0" max="10" step="0.1" placeholder="Min" class="filter-input-sm">
+            <label class="visually-hidden" for="score-min">CVSS mínimo</label>
+            <input id="score-min" type="number" v-model.number="scoreMin" min="0" max="10" step="0.1" placeholder="Min" class="filter-input-sm">
             <span>-</span>
-            <input type="number" v-model.number="scoreMax" min="0" max="10" step="0.1" placeholder="Max" class="filter-input-sm">
+            <label class="visually-hidden" for="score-max">CVSS máximo</label>
+            <input id="score-max" type="number" v-model.number="scoreMax" min="0" max="10" step="0.1" placeholder="Max" class="filter-input-sm">
           </div>
         </div>
       </div>
@@ -837,9 +844,15 @@ const updateFilterOptions = () => {
     if (vuln.severity) severities.add(vuln.severity.toUpperCase())
   })
 
-  if (agents.size || !agentOptions.value.length) agentOptions.value = Array.from(agents).sort()
-  if (vulnIds.size || !vulnOptions.value.length) vulnOptions.value = Array.from(vulnIds).sort()
-  if (packages.size || !packageOptions.value.length) packageOptions.value = Array.from(packages).sort()
+  if (agents.size || !agentOptions.value.length) {
+    agentOptions.value = Array.from(agents).sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }))
+  }
+  if (vulnIds.size || !vulnOptions.value.length) {
+    vulnOptions.value = Array.from(vulnIds).sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }))
+  }
+  if (packages.size || !packageOptions.value.length) {
+    packageOptions.value = Array.from(packages).sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }))
+  }
   severityOptions.value = Array.from(severities).sort((a, b) => {
     const levelA = getSeverityLevel(a.toLowerCase())
     const levelB = getSeverityLevel(b.toLowerCase())
@@ -986,8 +999,8 @@ const refreshUnifiedTimeline = async () => {
     const cves = new Set(vulnOptions.value)
     timelineAgentSummaryList.value.forEach(a => agents.add(a.name))
     timelineCveSummaryList.value.forEach(c => cves.add(c.cve_id))
-    agentOptions.value = Array.from(agents).sort()
-    vulnOptions.value = Array.from(cves).sort()
+    agentOptions.value = Array.from(agents).sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }))
+    vulnOptions.value = Array.from(cves).sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }))
   } catch (err) {
     console.error('Error refreshing unified timeline:', err)
   }
@@ -1012,7 +1025,7 @@ watch(timelineCustomDate, () => {
 
 watch(layoutMode, (newMode) => {
   if (newMode !== 'table' && !timelineHasBuilt.value && isServerPaginated.value) {
-    refreshUnifiedTimeline()
+    void refreshUnifiedTimeline()
   }
 })
 
@@ -1058,7 +1071,7 @@ const toggleTimelineEntityFilter = (type, value) => {
   }
   currentPage.value = 1
   if (isServerPaginated.value) {
-    fetchVulns(false)
+    void fetchVulns(false)
   }
 }
 
@@ -1120,7 +1133,7 @@ const goToPage = (p) => {
   if (currentPage.value !== p && p >= 1 && p <= totalPages.value) {
     currentPage.value = p
     if (isServerPaginated.value) {
-      fetchVulns(false)
+      void fetchVulns(false)
     }
   }
 }
@@ -1129,7 +1142,7 @@ const nextPage = () => {
   if (currentPage.value < totalPages.value) {
     currentPage.value++
     if (isServerPaginated.value) {
-      fetchVulns(false)
+      void fetchVulns(false)
     }
   }
 }
@@ -1138,7 +1151,7 @@ const prevPage = () => {
   if (currentPage.value > 1) {
     currentPage.value--
     if (isServerPaginated.value) {
-      fetchVulns(false)
+      void fetchVulns(false)
     }
   }
 }
@@ -1148,7 +1161,7 @@ const jumpBackward = () => {
   if (currentPage.value !== target) {
     currentPage.value = target
     if (isServerPaginated.value) {
-      fetchVulns(false)
+      void fetchVulns(false)
     }
   }
 }
@@ -1158,7 +1171,7 @@ const jumpForward = () => {
   if (currentPage.value !== target) {
     currentPage.value = target
     if (isServerPaginated.value) {
-      fetchVulns(false)
+      void fetchVulns(false)
     }
   }
 }
@@ -1166,7 +1179,7 @@ const jumpForward = () => {
 const onPageSizeChange = () => {
   currentPage.value = 1
   if (isServerPaginated.value) {
-    fetchVulns(false)
+    void fetchVulns(false)
   }
 }
 
@@ -1175,7 +1188,7 @@ const onSearchInput = () => {
   searchDebounceTimer = setTimeout(() => {
     currentPage.value = 1
     if (isServerPaginated.value) {
-      fetchVulns(true)
+      void fetchVulns(true)
     } else {
       rebuildTimelineRange()
     }
@@ -1186,7 +1199,7 @@ const clearSearch = () => {
   searchQuery.value = ''
   currentPage.value = 1
   if (isServerPaginated.value) {
-    fetchVulns(true)
+    void fetchVulns(true)
   } else {
     rebuildTimelineRange()
   }
@@ -1195,7 +1208,7 @@ const clearSearch = () => {
 // Al filtrar o ordenar volvemos a la pagina 1
 watch(selectedConnection, () => {
   currentPage.value = 1
-  if (isServerPaginated.value) fetchVulns(true)
+  if (isServerPaginated.value) void fetchVulns(true)
   else rebuildTimelineRange()
 })
 watch(selectedStatus, () => {
@@ -1203,22 +1216,22 @@ watch(selectedStatus, () => {
     activePreset.value = 'custom'
   }
   currentPage.value = 1
-  if (isServerPaginated.value) fetchVulns(true)
+  if (isServerPaginated.value) void fetchVulns(true)
   else rebuildTimelineRange()
 })
 watch(selectedAgents, () => {
   currentPage.value = 1
-  if (isServerPaginated.value) fetchVulns(true)
+  if (isServerPaginated.value) void fetchVulns(true)
   else rebuildTimelineRange()
 })
 watch(selectedVulns, () => {
   currentPage.value = 1
-  if (isServerPaginated.value) fetchVulns(true)
+  if (isServerPaginated.value) void fetchVulns(true)
   else rebuildTimelineRange()
 })
 watch(selectedPackages, () => {
   currentPage.value = 1
-  if (isServerPaginated.value) fetchVulns(true)
+  if (isServerPaginated.value) void fetchVulns(true)
   else rebuildTimelineRange()
 })
 watch(selectedSeverities, () => {
@@ -1226,7 +1239,7 @@ watch(selectedSeverities, () => {
     activePreset.value = 'custom'
   }
   currentPage.value = 1
-  if (isServerPaginated.value) fetchVulns(true)
+  if (isServerPaginated.value) void fetchVulns(true)
   else rebuildTimelineRange()
 }, { deep: true })
 watch(scoreMin, () => { currentPage.value = 1; if (!isServerPaginated.value) rebuildTimelineRange() })
@@ -1246,7 +1259,7 @@ const sortBy = (key) => {
   }
   currentPage.value = 1
   if (isServerPaginated.value) {
-    fetchVulns(false)
+    void fetchVulns(false)
   }
 }
 
@@ -1260,7 +1273,7 @@ const onConnectionChange = () => {
   timelineFocusFilter.value = null
   currentPage.value = 1
   if (isServerPaginated.value) {
-    fetchVulns(true)
+    void fetchVulns(true)
   } else {
     rebuildTimelineRange()
   }
@@ -1281,7 +1294,7 @@ const setPreset = (preset) => {
   currentPage.value = 1
 
   if (isServerPaginated.value) {
-    fetchVulns(true)
+    void fetchVulns(true)
   } else {
     rebuildTimelineRange()
   }
@@ -1301,7 +1314,7 @@ const clearFilters = () => {
   timelineFocusFilter.value = null
   currentPage.value = 1
   if (isServerPaginated.value) {
-    fetchVulns(true)
+    void fetchVulns(true)
   } else {
     rebuildTimelineRange()
   }
@@ -1367,7 +1380,7 @@ const fetchVulns = async (refreshTimeline = true) => {
         vulns.value = res.data.items || []
 
         if (refreshTimeline && layoutMode.value !== 'table') {
-          refreshUnifiedTimeline()
+          void refreshUnifiedTimeline()
         }
       } else if (Array.isArray(res.data)) {
         // Lista directa (compatibilidad hacia atrás y pruebas unitarias con mock)
@@ -1501,8 +1514,8 @@ const timeAgo = (date) => {
 }
 
 onMounted(() => {
-  fetchConnections()
-  fetchVulns()
+  void fetchConnections()
+  void fetchVulns()
 })
 </script>
 
@@ -2047,12 +2060,25 @@ onMounted(() => {
   border-right: none; 
 }
 
-.f-group label { 
+.f-group > label,
+.f-group > .filter-label {
   font-size: 0.7rem; 
   font-weight: 700; 
   color: var(--text-muted); 
   text-transform: uppercase; 
   margin-bottom: 0.5rem; 
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .filter-input, .dd-btn { 

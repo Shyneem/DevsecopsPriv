@@ -7,7 +7,8 @@
           <p class="text-muted">{{ eventData.details.length }} registros</p>
         </div>
         <div class="modal-top-right">
-          <input type="text" v-model="search" placeholder="Buscar por agente, CVE o severidad..." class="modal-search">
+          <label class="visually-hidden" for="timeline-detail-search">Buscar vulnerabilidades en el detalle</label>
+          <input id="timeline-detail-search" type="text" v-model="search" placeholder="Buscar por agente, CVE o severidad..." class="modal-search">
           <button class="modal-close" @click="emit('close')" aria-label="Cerrar modal">&times;</button>
         </div>
       </div>
@@ -160,6 +161,18 @@ const rows = computed(() => {
 </script>
 
 <style scoped>
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .modal-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); z-index: 200; display: flex; align-items: center; justify-content: center; padding: 1rem; }
 .modal-box { width: 100%; max-width: 1050px; max-height: 88vh; background: var(--bg-panel); border-radius: var(--radius-lg); display: flex; flex-direction: column; overflow: hidden; box-shadow: var(--shadow-lg); }
 .modal-top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1rem 1.2rem; border-bottom: 1px solid var(--border); }

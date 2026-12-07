@@ -4,7 +4,7 @@ Esta carpeta contiene el pipeline de DevSecOps completo que existió en versione
 
 ## Estado actual
 
-Ninguno de estos componentes se ejecuta automáticamente. El único pipeline activo hoy es `.github/workflows/sonar.yml`, que corre en cada push o pull request a `main` y solo ejecuta las pruebas del backend más el análisis de SonarCloud.
+Jenkins, SonarQube autoalojado y OWASP ZAP no se ejecutan automáticamente. El pipeline activo es `.github/workflows/sonar.yml`, que corre en cada push o pull request a `main`: incluye análisis SAST con Bandit y Semgrep, análisis SonarCloud del backend y frontend, y las pruebas del backend. Semgrep ejecuta reglas `security-audit` y `owasp-top-ten`, deteniendo el pipeline ante hallazgos de severidad alta. El análisis se enfoca en OWASP Top 10: filtros para SQLi/NoSQLi, inyección de comandos y deserialización insegura, además del uso TLS/SSL del cliente Wazuh. Los reportes JSON de Bandit y Semgrep se publican como artefactos del workflow.
 
 Lo que hay en esta carpeta está disponible para revisar, reparar y activar progresivamente:
 

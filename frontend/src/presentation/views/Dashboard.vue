@@ -837,9 +837,15 @@ const updateFilterOptions = () => {
     if (vuln.severity) severities.add(vuln.severity.toUpperCase())
   })
 
-  if (agents.size || !agentOptions.value.length) agentOptions.value = Array.from(agents).sort()
-  if (vulnIds.size || !vulnOptions.value.length) vulnOptions.value = Array.from(vulnIds).sort()
-  if (packages.size || !packageOptions.value.length) packageOptions.value = Array.from(packages).sort()
+  if (agents.size || !agentOptions.value.length) {
+    agentOptions.value = Array.from(agents).sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }))
+  }
+  if (vulnIds.size || !vulnOptions.value.length) {
+    vulnOptions.value = Array.from(vulnIds).sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }))
+  }
+  if (packages.size || !packageOptions.value.length) {
+    packageOptions.value = Array.from(packages).sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }))
+  }
   severityOptions.value = Array.from(severities).sort((a, b) => {
     const levelA = getSeverityLevel(a.toLowerCase())
     const levelB = getSeverityLevel(b.toLowerCase())
@@ -986,8 +992,8 @@ const refreshUnifiedTimeline = async () => {
     const cves = new Set(vulnOptions.value)
     timelineAgentSummaryList.value.forEach(a => agents.add(a.name))
     timelineCveSummaryList.value.forEach(c => cves.add(c.cve_id))
-    agentOptions.value = Array.from(agents).sort()
-    vulnOptions.value = Array.from(cves).sort()
+    agentOptions.value = Array.from(agents).sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }))
+    vulnOptions.value = Array.from(cves).sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }))
   } catch (err) {
     console.error('Error refreshing unified timeline:', err)
   }

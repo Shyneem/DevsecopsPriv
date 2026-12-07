@@ -72,6 +72,19 @@ jobs:
           name: coverage-xml
           path: vuln-api/coverage.xml
 
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install frontend dependencies
+        working-directory: ./frontend
+        run: npm ci
+
+      - name: Run frontend tests and generate coverage
+        working-directory: ./frontend
+        run: npm run test:coverage
+
 
       - name: SonarCloud Scan & Quality Gate
         uses: SonarSource/sonarqube-scan-action@v5.0.0
@@ -80,6 +93,7 @@ jobs:
             -Dsonar.projectKey=Shyneem_DevsecopsPriv
             -Dsonar.organization=devsecops-vuln
             -Dsonar.python.coverage.reportPaths=vuln-api/coverage.xml
+            -Dsonar.javascript.lcov.reportPaths=frontend/coverage/lcov.info
             -Dsonar.sources=vuln-api/app,frontend/src
             -Dsonar.tests=vuln-api/tests,frontend/tests
             -Dsonar.qualitygate.wait=true

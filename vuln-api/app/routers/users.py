@@ -36,7 +36,7 @@ def create_user(
 
 @router.get("", response_model=List[UserResponse])
 def list_users(
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_system_admin),
     db: Session = Depends(get_db),
 ):
     return list_users_service(db)

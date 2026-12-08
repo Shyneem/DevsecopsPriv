@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from app.db import get_db
 from app.models import User
-from app.auth import get_current_user
+from app.auth import get_current_user, get_current_group_admin
 from app.schemas.connections import WazuhConnectionRequest, WazuhConnectionResponse
 from app.services.connection_service import (
     list_connections as list_connections_service,
@@ -14,7 +14,6 @@ from app.services.connection_service import (
     test_wazuh_connection_by_id,
 )
 from app.services.vuln_service import sync_connection as sync_connection_service
-from app.auth import get_current_group_admin;
 
 router = APIRouter(prefix="/wazuh-connections", tags=["wazuh-connections"])
 
@@ -40,7 +39,7 @@ def create_connection(
 def update_connection(
     conn_id: int,
     request: WazuhConnectionRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_group_admin),
     db: Session = Depends(get_db),
 ):
     return update_connection_service(db, conn_id, request)
@@ -49,7 +48,7 @@ def update_connection(
 @router.delete("/{conn_id}")
 def delete_connection(
     conn_id: int,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_group_admin),
     db: Session = Depends(get_db),
 ):
     return delete_connection_service(db, conn_id)
@@ -58,7 +57,7 @@ def delete_connection(
 @router.post("/{conn_id}/test")
 def test_wazuh_connection(
     conn_id: int,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_group_admin),
     db: Session = Depends(get_db),
 ):
     return test_wazuh_connection_by_id(db, conn_id)
@@ -68,6 +67,6 @@ def test_wazuh_connection(
 def sync_connection(
     conn_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_group_admin),
 ):
     return sync_connection_service(db, conn_id)

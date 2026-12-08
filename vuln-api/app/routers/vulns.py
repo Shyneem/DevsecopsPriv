@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from app.db import get_db
 from app.models import User
-from app.auth import get_current_user
+from app.auth import get_current_user, get_current_group_admin
 from app.schemas.vulns import VulnerabilityResponse
 from app.services.vuln_service import (
     sync_all_connections as sync_all_connections_service,
@@ -17,7 +17,7 @@ router = APIRouter(prefix="/vulns", tags=["vulnerabilities"])
 @router.post("/sync-all")
 def sync_all_connections(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_group_admin),
 ):
     return sync_all_connections_service(db)
 

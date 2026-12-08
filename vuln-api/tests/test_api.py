@@ -507,3 +507,62 @@ def test_vuln_without_cve_id_is_skipped(mock_fetch, client, db_session):
     res = client.post(f"/wazuh-connections/{conn.id}/sync", headers=_get_headers(client))
     assert res.json()["synced"] == 0
     assert db_session.query(WazuhVulnerability).count() == 0
+
+
+# RBAC authorization tests
+
+def test_rbac_group_reader_forbidden_on_admin_endpoints(client, db_session):
+    _create_user(db_session, username="reader", password="readerpass", role="group_reader")
+    conn = _create_connection(db_session)
+    headers = _get_headers(client, username="reader", password="readerpass")
+
+    payload = {
+        "name": "new-conn",
+        "indexer_url": "https://wazuh.local:9200",
+        "wazuh_user": "admin",
+        "wazuh_password": "secret",
+    }
+
+    # group_reader CAN read vulns and connection list
+    assert client.get("/vulns", headers=headers).status_code == 200
+    assert client.get("/wazuh-connections", headers=headers).status_code == 200
+
+    # group_reader CANNOT manage connections or trigger syncs
+    assert client.post("/wazuh-connections", json=payload, headers=headers).status_code == 403
+    assert client.put(f"/wazuh-connections/{conn.id}", json=payload, headers=headers).status_code == 403
+    assert client.delete(f"/wazuh-connections/{conn.id}", headers=headers).status_code == 403
+    assert client.post(f"/wazuh-connections/{conn.id}/test", headers=headers).status_code == 403
+    assert client.post(f"/wazuh-connections/{conn.id}/sync", headers=headers).status_code == 403
+    assert client.post("/vulns/sync-all", headers=headers).status_code == 403
+
+    # group_reader CANNOT manage or enumerate users
+    assert client.get("/users", headers=headers).status_code == 403
+    assert client.post("/users", json={"username": "u2", "password": "p2"}, headers=headers).status_code == 403
+    assert client.delete("/users/1", headers=headers).status_code == 403
+
+
+@patch("app.main.fetch_all_vulns", return_value=[])
+@patch("app.main.test_connection", return_value=True)
+def test_rbac_group_admin_allowed_on_connections_but_forbidden_on_users(mock_test, mock_fetch, client, db_session):
+    _create_user(db_session, username="gadmin", password="gadminpass", role="group_admin")
+    conn = _create_connection(db_session)
+    headers = _get_headers(client, username="gadmin", password="gadminpass")
+
+    payload = {
+        "name": "updated-conn",
+        "indexer_url": "https://wazuh.local:9200",
+        "wazuh_user": "admin",
+        "wazuh_password": "secret",
+    }
+
+    # group_admin CAN manage connections and trigger sync
+    assert client.put(f"/wazuh-connections/{conn.id}", json=payload, headers=headers).status_code == 200
+    assert client.post(f"/wazuh-connections/{conn.id}/test", headers=headers).status_code == 200
+    assert client.post(f"/wazuh-connections/{conn.id}/sync", headers=headers).status_code == 200
+    assert client.post("/vulns/sync-all", headers=headers).status_code == 200
+    assert client.delete(f"/wazuh-connections/{conn.id}", headers=headers).status_code == 200
+
+    # group_admin CANNOT manage or enumerate users (system_admin only)
+    assert client.get("/users", headers=headers).status_code == 403
+    assert client.post("/users", json={"username": "u3", "password": "p3"}, headers=headers).status_code == 403
+    assert client.delete("/users/1", headers=headers).status_code == 403

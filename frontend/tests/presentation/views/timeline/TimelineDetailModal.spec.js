@@ -335,7 +335,8 @@ describe('TimelineDetailModal.vue', () => {
     const columns = [
       'connection_name', 'agent_name', 'cve_id', 'severity',
       'timeline_event_at', 'detected_at', 'first_seen',
-      'last_seen', 'status', 'resolved_at'
+      'last_seen', 'dwell_time_days', 'total_age_days',
+      'status', 'resolved_at'
     ]
 
     for (let i = 0; i < headers.length; i++) {
@@ -373,5 +374,24 @@ describe('TimelineDetailModal.vue', () => {
     expect(rows[0].agent_name).toBe(null) // null/empty should come first in ascending
     expect(rows[1].agent_name).toBe('A')
     expect(rows[2].agent_name).toBe('B')
+  })
+
+  it('emits filter-agent and filter-cve when allowTableFilter is enabled', async () => {
+    const wrapper = mount(TimelineDetailModal, {
+      props: {
+        show: true,
+        eventData: mockEventData,
+        allowTableFilter: true
+      }
+    })
+
+    const linkButtons = wrapper.findAll('.modal-link-btn')
+    expect(linkButtons.length).toBeGreaterThanOrEqual(2)
+
+    await linkButtons[0].trigger('click')
+    expect(wrapper.emitted('filter-agent')).toBeTruthy()
+
+    await linkButtons[1].trigger('click')
+    expect(wrapper.emitted('filter-cve')).toBeTruthy()
   })
 })

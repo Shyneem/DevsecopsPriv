@@ -1,2 +1,5 @@
-# Enforce LF line endings for shell scripts so they run in WSL/Linux
+# Ensure shell scripts, SQL scripts, and certificates use LF line endings
 *.sh text eol=lf
+*.sql text eol=lf
+*.crt text eol=lf
+*.key text eol=lf

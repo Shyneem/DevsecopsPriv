@@ -1,16 +1,14 @@
 # app/services/connection_service.py
 import sys
 import os
-from typing import List, Dict, Any
-from urllib.parse import urlparse
+from typing import List, Dict, Any, cast
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy.sql import func
-from app.models import WazuhConnection
+from app.models import WazuhConnection, WazuhVulnerability, VulnerabilityHistory
 from app.crypto import encrypt, decrypt
-from app.wazuh_client import test_connection as default_test_connection
+from app.wazuh_client import is_safe_url, test_connection as default_test_connection
 from app.schemas.connections import WazuhConnectionRequest
-from typing import cast
 
 CONNECTION_NOT_FOUND = "Conexión no encontrada"
 
@@ -55,12 +53,11 @@ def create_connection(db: Session, request: WazuhConnectionRequest) -> Dict[str,
             status_code=400, detail="Ya existe una conexión con ese nombre"
         )
 
-    # Verificar SSRF
-    hostname = urlparse(request.indexer_url).hostname
-    if hostname not in get_domains_allowlist():
+    # Verificar SSRF y esquema TLS/HTTPS
+    if not is_safe_url(request.indexer_url, allowlist=get_domains_allowlist()):
         raise HTTPException(
             status_code=400,
-            detail="El dominio del indexador no está en la lista de permitidos",
+            detail="URL inválida: debe usar HTTPS y pertenecer a la lista de dominios permitidos",
         )
 
     # Intentar conexión antes de persistir
@@ -92,11 +89,10 @@ def update_connection(db: Session, conn_id: int, request: WazuhConnectionRequest
     if not conn:
         raise HTTPException(status_code=404, detail=CONNECTION_NOT_FOUND)
 
-    hostname = urlparse(request.indexer_url).hostname
-    if hostname not in get_domains_allowlist():
+    if not is_safe_url(request.indexer_url, allowlist=get_domains_allowlist()):
         raise HTTPException(
             status_code=400,
-            detail="El dominio del indexador no está en la lista de permitidos",
+            detail="URL inválida: debe usar HTTPS y pertenecer a la lista de dominios permitidos",
         )
 
     conn.name = request.name
@@ -112,7 +108,24 @@ def delete_connection(db: Session, conn_id: int) -> Dict[str, str]:
     conn = db.query(WazuhConnection).filter(WazuhConnection.id == conn_id).first()
     if not conn:
         raise HTTPException(status_code=404, detail=CONNECTION_NOT_FOUND)
-    db.delete(conn)
+
+    # Bulk deletion directly in SQL to prevent Python ORM from loading 40,000+ objects into memory (fixes 504 Gateway Timeout)
+    vuln_ids_query = (
+        db.query(WazuhVulnerability.id)
+        .filter(WazuhVulnerability.connection_id == conn_id)
+    )
+    db.query(VulnerabilityHistory).filter(
+        VulnerabilityHistory.vulnerability_id.in_(vuln_ids_query)
+    ).delete(synchronize_session=False)
+
+    db.query(WazuhVulnerability).filter(
+        WazuhVulnerability.connection_id == conn_id
+    ).delete(synchronize_session=False)
+
+    db.query(WazuhConnection).filter(
+        WazuhConnection.id == conn_id
+    ).delete(synchronize_session=False)
+
     db.commit()
     return {"message": "Conexión eliminada"}
 

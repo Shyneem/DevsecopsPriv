@@ -3,10 +3,45 @@
     <!-- Header Area -->
     <div class="header-actions">
       <div>
-        <h1 class="title">Panorama de Amenazas</h1>
-        <p class="subtitle">Visualiza y gestiona el inventario de vulnerabilidades reportado por Wazuh.</p>
+        <div class="title-row">
+          <h1 class="title">Panorama de Amenazas</h1>
+        </div>
+        <p class="subtitle">Consola integrada de vulnerabilidades reportadas por Wazuh y trazabilidad forense temporal.</p>
       </div>
-      <div>
+      <div class="header-right-actions">
+        <div class="layout-switcher" role="tablist" aria-label="Modo de diseño de consola">
+          <button
+            type="button"
+            role="tab"
+            class="layout-btn"
+            :class="{ active: layoutMode === 'split' }"
+            :aria-selected="layoutMode === 'split'"
+            @click="layoutMode = 'split'"
+          >
+            Dividida
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="layout-btn"
+            :class="{ active: layoutMode === 'timeline' }"
+            :aria-selected="layoutMode === 'timeline'"
+            @click="layoutMode = 'timeline'"
+          >
+            Timeline
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="layout-btn"
+            :class="{ active: layoutMode === 'table' }"
+            :aria-selected="layoutMode === 'table'"
+            @click="layoutMode = 'table'"
+          >
+            Tabla
+          </button>
+        </div>
+
         <button class="btn btn-primary" @click="syncVulns" :disabled="syncing">
           <svg v-if="syncing" class="spin" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="2" x2="12" y2="6"></line><line x1="12" y1="18" x2="12" y2="22"></line><line x1="4.93" y1="4.93" x2="7.76" y2="7.76"></line><line x1="16.24" y1="16.24" x2="19.07" y2="19.07"></line><line x1="2" y1="12" x2="6" y2="12"></line><line x1="18" y1="12" x2="22" y2="12"></line><line x1="4.93" y1="19.07" x2="7.76" y2="16.24"></line><line x1="16.24" y1="7.76" x2="19.07" y2="4.93"></line></svg>
           <svg v-else xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.59-9.5l1.75 1.93"></path></svg>
@@ -21,43 +56,102 @@
       {{ error }}
     </div>
 
-    <!-- Filter Toggle Bar (minimalista) -->
-    <div v-if="!loading && vulns.length > 0" class="filter-toggle-bar">
-      <button class="btn-filter-toggle" @click="showFilters = !showFilters">
-        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+    <!-- KPI Strip -->
+    <UnifiedKpiStrip
+      v-if="!loading || vulns.length > 0 || totalItemsCount > 0"
+      :total-in-scope="totalItemsCount"
+      :critical-active-count="kpiCriticalActiveCount"
+      :avg-dwell-time-days="kpiAvgDwellDays"
+      :unique-agents-count="kpiUniqueAgentsCount"
+      :unique-cves-count="kpiUniqueCvesCount"
+      :active-preset="activePreset"
+      :loading="loading || timelineLoading"
+      @select-critical="setPreset('critical')"
+      @select-all="setPreset('all')"
+    />
+
+    <!-- Toolbar: Búsqueda y Botón de Filtros -->
+    <div v-if="!loading && (vulns.length > 0 || totalItemsCount > 0 || hasActiveFilters)" class="dashboard-toolbar">
+      <div class="search-box">
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="search-icon">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
         </svg>
-        <span>{{ showFilters ? 'Ocultar filtros' : 'Filtros avanzados' }}</span>
-      </button>
-      <button v-if="showFilters" class="btn-clear-filters" @click="clearFilters">
-        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M3 6h18"></path>
-          <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path>
-          <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path>
-        </svg>
-        <span>Limpiar</span>
-      </button>
+        <label class="visually-hidden" for="dashboard-search">Buscar vulnerabilidades</label>
+        <input
+          id="dashboard-search"
+          type="text"
+          v-model="searchQuery"
+          @input="onSearchInput"
+          placeholder="Buscar por CVE, software, agente o descripción..."
+          class="search-input"
+        />
+        <button v-if="searchQuery" class="btn-clear-search" @click="clearSearch" title="Limpiar búsqueda">✕</button>
+      </div>
+
+      <div class="filter-toggle-bar">
+        <button
+          class="btn-preset"
+          :class="{ 'btn-preset-active': activePreset === 'critical' }"
+          @click="setPreset('critical')"
+          title="Ver solo vulnerabilidades críticas activas (Alta Prioridad)"
+        >
+          Críticas Activas
+        </button>
+        <button
+          class="btn-preset"
+          :class="{ 'btn-preset-active': activePreset === 'all' }"
+          @click="setPreset('all')"
+          title="Ver todas las vulnerabilidades sin restricción de severidad o estado"
+        >
+          Todas
+        </button>
+        <button class="btn-filter-toggle" @click="showFilters = !showFilters">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+          </svg>
+          <span>{{ showFilters ? 'Ocultar filtros' : 'Filtros avanzados' }}</span>
+        </button>
+        <button v-if="showFilters || hasActiveFilters" class="btn-clear-filters" @click="clearFilters">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 6h18"></path>
+            <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path>
+            <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path>
+          </svg>
+          <span>Limpiar</span>
+        </button>
+      </div>
     </div>
 
     <!-- Dashboard Filters -->
     <div v-show="showFilters" class="card filter-panel">
       <div class="filter-row">
         <div class="f-group">
-          <label>Conexión Wazuh</label>
-          <select v-model="selectedConnection" @change="onConnectionChange" class="filter-input">
+          <label for="connection-filter">Conexión Wazuh</label>
+          <select id="connection-filter" v-model="selectedConnection" @change="onConnectionChange" class="filter-input">
             <option value="">Todas las conexiones</option>
             <option v-for="conn in connections" :key="conn.id" :value="conn.id">{{ conn.name }}</option>
           </select>
         </div>
 
+        <div class="f-group">
+          <label for="status-filter">Estado</label>
+          <select id="status-filter" v-model="selectedStatus" class="filter-input">
+            <option value="">Todos los estados</option>
+            <option value="ACTIVE">Activas (Sin resolver)</option>
+            <option value="RESOLVED">Resueltas</option>
+          </select>
+        </div>
+
         <div class="f-group popover-wrap" v-click-outside="() => (dropdowns.agents = false)">
-          <label>Agentes</label>
-          <button class="filter-input dd-btn" @click="dropdowns.agents = !dropdowns.agents" :disabled="!agentOptions.length">
+          <span class="filter-label">Agentes</span>
+          <button class="filter-input dd-btn" aria-label="Agentes" @click="dropdowns.agents = !dropdowns.agents" :disabled="!agentOptions.length">
             <span>{{ selectedAgents.length ? selectedAgents.length + ' sel.' : 'Todos' }}</span>
             <span>▼</span>
           </button>
           <div v-if="dropdowns.agents" class="dd-panel fade-in">
-            <input type="text" v-model="search.agent" placeholder="Buscar agente..." class="dd-search">
+            <label class="visually-hidden" for="agent-filter-search">Buscar agente</label>
+            <input id="agent-filter-search" type="text" v-model="search.agent" placeholder="Buscar agente..." class="dd-search">
             <div class="dd-actions">
               <span @click="selectedAgents = [...agentOptions]">Todos</span>
               <span @click="selectedAgents = []">Limpiar</span>
@@ -71,13 +165,14 @@
         </div>
 
         <div class="f-group popover-wrap" v-click-outside="() => (dropdowns.vulns = false)">
-          <label>CVE ID</label>
-          <button class="filter-input dd-btn" @click="dropdowns.vulns = !dropdowns.vulns" :disabled="!vulnOptions.length">
+          <span class="filter-label">CVE ID</span>
+          <button class="filter-input dd-btn" aria-label="CVE ID" @click="dropdowns.vulns = !dropdowns.vulns" :disabled="!vulnOptions.length">
             <span>{{ selectedVulns.length ? selectedVulns.length + ' sel.' : 'Todas' }}</span>
             <span>▼</span>
           </button>
           <div v-if="dropdowns.vulns" class="dd-panel fade-in">
-            <input type="text" v-model="search.vuln" placeholder="Buscar CVE..." class="dd-search">
+            <label class="visually-hidden" for="cve-filter-search">Buscar CVE</label>
+            <input id="cve-filter-search" type="text" v-model="search.vuln" placeholder="Buscar CVE..." class="dd-search">
             <div class="dd-actions">
               <span @click="selectedVulns = [...vulnOptions]">Todas</span>
               <span @click="selectedVulns = []">Limpiar</span>
@@ -91,13 +186,14 @@
         </div>
 
         <div class="f-group popover-wrap" v-click-outside="() => (dropdowns.packages = false)">
-          <label>Software Afectado</label>
-          <button class="filter-input dd-btn" @click="dropdowns.packages = !dropdowns.packages" :disabled="!packageOptions.length">
+          <span class="filter-label">Software Afectado</span>
+          <button class="filter-input dd-btn" aria-label="Software afectado" @click="dropdowns.packages = !dropdowns.packages" :disabled="!packageOptions.length">
             <span>{{ selectedPackages.length ? selectedPackages.length + ' sel.' : 'Todos' }}</span>
             <span>▼</span>
           </button>
           <div v-if="dropdowns.packages" class="dd-panel fade-in">
-            <input type="text" v-model="search.package" placeholder="Buscar software..." class="dd-search">
+            <label class="visually-hidden" for="package-filter-search">Buscar software</label>
+            <input id="package-filter-search" type="text" v-model="search.package" placeholder="Buscar software..." class="dd-search">
             <div class="dd-actions">
               <span @click="selectedPackages = [...packageOptions]">Todos</span>
               <span @click="selectedPackages = []">Limpiar</span>
@@ -111,15 +207,15 @@
         </div>
 
         <div class="f-group popover-wrap" v-click-outside="() => (dropdowns.severity = false)">
-          <label>Severidad</label>
-          <button class="filter-input dd-btn" @click="dropdowns.severity = !dropdowns.severity" :disabled="!severityOptions.length">
-            <span>{{ selectedSeverities.length ? selectedSeverities.length + ' sel.' : 'Todas' }}</span>
+          <span class="filter-label">Severidad</span>
+          <button class="filter-input dd-btn" aria-label="Severidad" @click="dropdowns.severity = !dropdowns.severity" :disabled="!severityOptions.length">
+            <span>{{ selectedSeverities.length && selectedSeverities.length < severityOptions.length ? selectedSeverities.length + ' sel.' : (activePreset === 'critical' && selectedSeverities.length === 0 ? 'CRITICAL (defecto)' : 'Todas') }}</span>
             <span>▼</span>
           </button>
           <div v-if="dropdowns.severity" class="dd-panel fade-in">
             <div class="dd-actions">
-              <span @click="selectedSeverities = [...severityOptions]">Todas</span>
-              <span @click="selectedSeverities = []">Limpiar</span>
+              <span @click="selectedSeverities = [...severityOptions]; activePreset = 'custom'">Todas</span>
+              <span @click="selectedSeverities = []; activePreset = 'all'">Limpiar</span>
             </div>
             <div class="dd-list custom-scroll">
               <label v-for="sev in severityOptions" :key="sev" class="dd-item">
@@ -131,17 +227,87 @@
         </div>
 
         <div class="f-group">
-          <label>Score CVSS (Base)</label>
+          <span class="filter-label">Score CVSS (Base)</span>
           <div class="range-inputs">
-            <input type="number" v-model.number="scoreMin" min="0" max="10" step="0.1" placeholder="Min" class="filter-input-sm">
+            <label class="visually-hidden" for="score-min">CVSS mínimo</label>
+            <input id="score-min" type="number" v-model.number="scoreMin" min="0" max="10" step="0.1" placeholder="Min" class="filter-input-sm">
             <span>-</span>
-            <input type="number" v-model.number="scoreMax" min="0" max="10" step="0.1" placeholder="Max" class="filter-input-sm">
+            <label class="visually-hidden" for="score-max">CVSS máximo</label>
+            <input id="score-max" type="number" v-model.number="scoreMax" min="0" max="10" step="0.1" placeholder="Max" class="filter-input-sm">
           </div>
         </div>
       </div>
     </div>
 
-    <div v-if="loading" class="empty-state">
+    <!-- Barra de Píldoras de Filtros Activos (Sincronización Unificada) -->
+    <div v-if="!loading && activeFilterChips.length > 0" class="active-filters-strip">
+      <span class="afs-label">Filtro activo:</span>
+      <div
+        v-for="chip in activeFilterChips"
+        :key="chip.id"
+        class="afs-pill"
+        :class="chip.variant"
+      >
+        <span>{{ chip.label }}</span>
+        <button
+          v-if="chip.removable"
+          type="button"
+          class="afs-remove"
+          @click="chip.onRemove"
+          title="Quitar filtro"
+          aria-label="Quitar filtro"
+        >
+          ✕
+        </button>
+      </div>
+      <span v-if="layoutMode === 'split'" class="afs-sync-badge">
+        🔗 Timeline y Tabla Sincronizados
+      </span>
+    </div>
+
+    <!-- Panel Superior: Línea de Tiempo Operativa & Swimlanes -->
+    <UnifiedTimelineSection
+      v-if="layoutMode !== 'table' && (!loading || timelineHasBuilt || timelineLoading)"
+      :loading="timelineLoading"
+      :has-built="timelineHasBuilt"
+      :all-slots="timelineAllSlots"
+      :visible-slots="timelineVisibleSlots"
+      :painted-count="timelinePaintedCount"
+      :year-label="timelineYearLabel"
+      :active-zoom="timelineActiveZoom"
+      :can-move-left="timelineCanMoveLeft"
+      :can-move-right="timelineCanMoveRight"
+      :can-zoom-in="timelineCanZoomIn"
+      :can-zoom-out="timelineCanZoomOut"
+      :agent-summary-list="timelineAgentSummaryList"
+      :cve-summary-list="timelineCveSummaryList"
+      :view-mode="timelineViewMode"
+      :period="timelinePeriod"
+      :periods="timelinePeriods"
+      :custom-date="timelineCustomDate"
+      :status-error="timelineError"
+      :status-warning="timelineWarning"
+      :is-truncated="timelineTruncated"
+      :warning-dismissed="timelineWarningDismissed"
+      :focused-agent="timelineFocusFilter?.type === 'agent' ? timelineFocusFilter.value : ''"
+      :focused-cve="timelineFocusFilter?.type === 'cve' ? timelineFocusFilter.value : ''"
+      :modal-open="timelineModalOpen"
+      :selected-event="timelineSelectedEvent"
+      @set-period="setTimelinePeriod"
+      @update:custom-date="timelineCustomDate = $event"
+      @update:view-mode="timelineViewMode = $event"
+      @move-left="timelineMoveLeft"
+      @move-right="timelineMoveRight"
+      @zoom-in="timelineZoomIn"
+      @zoom-out="timelineZoomOut"
+      @open-slot="openTimelineModal"
+      @close-modal="timelineModalOpen = false"
+      @dismiss-warning="timelineWarningDismissed = true"
+      @filter-agent="toggleTimelineEntityFilter('agent', $event)"
+      @filter-cve="toggleTimelineEntityFilter('cve', $event)"
+    />
+
+    <div v-if="loading && layoutMode !== 'timeline'" class="empty-state">
       <div class="spinner-box">
         <svg class="spin" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="2" x2="12" y2="6"></line><line x1="12" y1="18" x2="12" y2="22"></line><line x1="4.93" y1="4.93" x2="7.76" y2="7.76"></line><line x1="16.24" y1="16.24" x2="19.07" y2="19.07"></line><line x1="2" y1="12" x2="6" y2="12"></line><line x1="18" y1="12" x2="22" y2="12"></line><line x1="4.93" y1="19.07" x2="7.76" y2="16.24"></line><line x1="16.24" y1="7.76" x2="19.07" y2="4.93"></line></svg>
       </div>
@@ -149,12 +315,22 @@
     </div>
 
     <!-- Table -->
-    <div v-else class="card" style="padding: 0;">
+    <div v-else-if="!loading && layoutMode !== 'timeline'" class="card" style="padding: 0;">
       <div class="table-wrapper">
-        <div v-if="totalPages > 1" class="pagination-header">
-          <span class="pagination-info">
-            Mostrando {{ (currentPage - 1) * itemsPerPage + 1 }} - {{ Math.min(currentPage * itemsPerPage, sortedVulns.length) }} de {{ sortedVulns.length }} vulnerabilidades
-          </span>
+        <div v-if="totalPages > 1 || totalItemsCount > 0" class="pagination-header">
+          <div class="pagination-info-group">
+            <span class="pagination-info">
+              Mostrando {{ totalItemsCount === 0 ? 0 : (currentPage - 1) * itemsPerPage + 1 }} - {{ Math.min(currentPage * itemsPerPage, totalItemsCount) }} de {{ totalItemsCount }} vulnerabilidades
+            </span>
+            <div class="page-size-selector">
+              <label for="page-size-select">Mostrar:</label>
+              <select id="page-size-select" v-model.number="itemsPerPage" @change="onPageSizeChange" class="filter-input-sm select-page-size">
+                <option :value="25">25 por pág.</option>
+                <option :value="50">50 por pág.</option>
+                <option :value="100">100 por pág.</option>
+              </select>
+            </div>
+          </div>
           <div class="pagination-nav">
             <button class="btn-icon-page" :disabled="currentPage === 1" @click="jumpBackward" title="Retroceder 5 páginas" aria-label="Retroceder 5 páginas">
               <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="13 17 8 12 13 7"></polyline><polyline points="19 17 14 12 19 7"></polyline></svg>
@@ -168,7 +344,7 @@
                   v-if="typeof item === 'number'"
                   class="btn-page"
                   :class="{ 'active': currentPage === item }"
-                  @click="currentPage = item"
+                  @click="goToPage(item)"
                 >
                   {{ item }}
                 </button>
@@ -184,7 +360,7 @@
           </div>
         </div>
 
-        <table v-if="vulns.length > 0" class="vuln-table">
+        <table v-if="paginatedVulns.length > 0" class="vuln-table">
           <caption class="visually-hidden">
             Tabla de vulnerabilidades con severidad, CVE, agente, software afectado y linea de tiempo de actividad.
           </caption>
@@ -348,7 +524,7 @@
                   v-if="typeof item === 'number'"
                   class="btn-page"
                   :class="{ 'active': currentPage === item }"
-                  @click="currentPage = item"
+                  @click="goToPage(item)"
                 >
                   {{ item }}
                 </button>
@@ -364,12 +540,12 @@
           </div>
         </div>
 
-        <div v-if="vulns.length === 0 && !loading" class="empty-state" style="padding: 4rem 2rem;">
+        <div v-if="(paginatedVulns.length === 0 || totalItemsCount === 0) && !loading" class="empty-state" style="padding: 4rem 2rem;">
           <div class="shield-box">
-             <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="var(--success)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="M9 12l2 2 4-4"></path></svg>
+             <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
           </div>
-          <p style="color: var(--text-main); font-weight: 500; font-size: 1.1rem; margin-bottom: 0.5rem;">No hay conexiones activas</p>
-          <p style="color: var(--text-muted); font-size: 0.9rem;">El sistema no reporta conexiones activas actualmente.</p>
+          <p style="color: var(--text-main); font-weight: 500; font-size: 1.1rem; margin-bottom: 0.5rem;">No se encontraron vulnerabilidades</p>
+          <p style="color: var(--text-muted); font-size: 0.9rem;">Prueba modificando los filtros de búsqueda o la severidad seleccionada.</p>
         </div>
       </div>
     </div>
@@ -380,6 +556,11 @@
 import { ref, onMounted, computed, watch, reactive } from 'vue'
 import vulnService from '../../application/services/vulnService'
 import wazuhService from '../../application/services/wazuhService'
+import UnifiedKpiStrip from './dashboard/UnifiedKpiStrip.vue'
+import UnifiedTimelineSection from './dashboard/UnifiedTimelineSection.vue'
+import useTimelineData from './timeline/useTimelineData'
+import useTimelineNavigation from './timeline/useTimelineNavigation'
+import { fmtYear } from './timeline/timelineFormatters'
 
 const vulns = ref([])
 const loading = ref(true)
@@ -388,32 +569,133 @@ const error = ref('')
 const sortKey = ref('last_seen')
 const sortOrder = ref('desc')
 const showFilters = ref(false)
+const layoutMode = ref('split')
 
-// Paginación
+// Paginación y Servidor
 const currentPage = ref(1)
-const itemsPerPage = 50
+const itemsPerPage = ref(50)
 const pageJump = 10
+const isServerPaginated = ref(false)
+const serverVulns = ref([])
+const serverTotal = ref(0)
+const serverTotalPages = ref(1)
+const searchQuery = ref('')
+let searchDebounceTimer = null
 
 // Filter state
 const connections = ref([])
 const agentOptions = ref([])
 const vulnOptions = ref([])
 const packageOptions = ref([])
-const severityOptions = ref([])
+const severityOptions = ref(['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'])
 
 const selectedConnection = ref('')
+const selectedStatus = ref('')
 const selectedAgents = ref([])
 const selectedVulns = ref([])
 const selectedPackages = ref([])
 const selectedSeverities = ref([])
 const scoreMin = ref('')
 const scoreMax = ref('')
+const timelineFocusFilter = ref(null)
+
+// Preset state: 'critical' por defecto para priorizar incidentes críticos activos
+const activePreset = ref('critical')
+
+// Estado de Línea de Tiempo Unificada
+const timelinePeriods = [
+  { l: '24H', v: '24h' },
+  { l: '7D', v: '7d' },
+  { l: '30D', v: '30d' },
+  { l: 'Dia', v: 'day' },
+  { l: 'Todo', v: 'all' }
+]
+const timelinePeriod = ref('7d')
+const timelineCustomDate = ref(new Date().toISOString().split('T')[0])
+const timelineViewMode = ref('agent')
+const timelineWarningDismissed = ref(false)
+const timelineModalOpen = ref(false)
+const timelineSelectedEvent = ref(null)
+
+const getTimelineConnectionName = () => {
+  if (!selectedConnection.value) return ''
+  const found = connections.value.find(c => String(c.id) === String(selectedConnection.value))
+  return found?.name || ''
+}
+
+let timelineAllSlotsRef = null
+const timelineNavigation = useTimelineNavigation(() => (timelineAllSlotsRef ? timelineAllSlotsRef.value.length : 0))
+
+const {
+  loading: timelineLoading,
+  hasBuilt: timelineHasBuilt,
+  allSlots: timelineAllSlots,
+  paintedCount: timelinePaintedCount,
+  errorMessage: timelineError,
+  warningMessage: timelineWarning,
+  isTruncated: timelineTruncated,
+  agentSummaryList: timelineAgentSummaryList,
+  cveSummaryList: timelineCveSummaryList,
+  filteredVulnsData: timelineFilteredVulnsData,
+  avgDwellTimeDays: timelineAvgDwellDays,
+  build: timelineBuild,
+  buildFromVulns: timelineBuildFromVulns,
+  rebuildFromCache: timelineRebuildFromCache
+} = useTimelineData({
+  selectedConnection,
+  selectedAgents,
+  selectedVulns,
+  selectedPackages,
+  selectedSeverities,
+  selectedStatus,
+  searchQuery,
+  scoreMin,
+  scoreMax,
+  activePreset,
+  allowAllConnections: true,
+  period: timelinePeriod,
+  customDate: timelineCustomDate,
+  activeZoom: timelineNavigation.activeZoom,
+  getConnectionName: getTimelineConnectionName
+})
+
+timelineAllSlotsRef = timelineAllSlots
+
+const {
+  activeZoom: timelineActiveZoom,
+  visibleCount: timelineVisibleCount,
+  viewStartIndex: timelineViewStartIndex,
+  canMoveLeft: timelineCanMoveLeft,
+  canMoveRight: timelineCanMoveRight,
+  canZoomIn: timelineCanZoomIn,
+  canZoomOut: timelineCanZoomOut,
+  setZoomLevel: timelineSetZoomLevel,
+  zoomIn: timelineZoomIn,
+  zoomOut: timelineZoomOut,
+  moveLeft: timelineMoveLeft,
+  moveRight: timelineMoveRight,
+  jumpToEnd: timelineJumpToEnd
+} = timelineNavigation
+
+const timelineVisibleSlots = computed(() =>
+  timelineAllSlots.value.slice(
+    timelineViewStartIndex.value,
+    timelineViewStartIndex.value + timelineVisibleCount.value
+  )
+)
+
+const timelineYearLabel = computed(() => {
+  if (!timelineVisibleSlots.value.length) return ''
+  const start = fmtYear(timelineVisibleSlots.value[0].startMs)
+  const end = fmtYear(timelineVisibleSlots.value[timelineVisibleSlots.value.length - 1].startMs)
+  return start === end ? start : `${start} - ${end}`
+})
 
 // Dropdown state
 const search = reactive({ agent: '', vuln: '', package: '' })
 const dropdowns = reactive({ agents: false, vulns: false, packages: false, severity: false })
 
-// Filtered lists for search
+// Filtered lists for dropdown search
 const filteredAgents = computed(() =>
   agentOptions.value.filter(agent => agent.toLowerCase().includes(search.agent.toLowerCase()))
 )
@@ -425,6 +707,96 @@ const filteredCVEOptions = computed(() =>
 const filteredPackages = computed(() =>
   packageOptions.value.filter(pkg => pkg.toLowerCase().includes(search.package.toLowerCase()))
 )
+
+const hasActiveFilters = computed(() => {
+  return !!(
+    selectedConnection.value ||
+    selectedStatus.value ||
+    selectedAgents.value.length ||
+    selectedVulns.value.length ||
+    selectedPackages.value.length ||
+    selectedSeverities.value.length ||
+    scoreMin.value !== '' ||
+    scoreMax.value !== '' ||
+    searchQuery.value ||
+    timelineFocusFilter.value ||
+    activePreset.value !== 'all'
+  )
+})
+
+const activeFilterChips = computed(() => {
+  const chips = []
+
+  if (activePreset.value === 'critical' && !selectedStatus.value && selectedSeverities.value.length === 0) {
+    chips.push({
+      id: 'preset-critical',
+      label: 'Críticas Activas (Alta Prioridad)',
+      variant: 'pill-danger',
+      removable: true,
+      onRemove: () => setPreset('all')
+    })
+  }
+
+  if (selectedConnection.value) {
+    chips.push({
+      id: 'conn',
+      label: `Conexión: ${getTimelineConnectionName() || selectedConnection.value}`,
+      variant: 'pill-default',
+      removable: true,
+      onRemove: () => {
+        selectedConnection.value = ''
+        onConnectionChange()
+      }
+    })
+  }
+
+  if (selectedStatus.value) {
+    chips.push({
+      id: 'status',
+      label: `Estado: ${selectedStatus.value}`,
+      variant: 'pill-default',
+      removable: true,
+      onRemove: () => {
+        selectedStatus.value = ''
+      }
+    })
+  }
+
+  if (selectedSeverities.value.length > 0) {
+    chips.push({
+      id: 'severities',
+      label: `Severidad: ${selectedSeverities.value.join(', ')}`,
+      variant: 'pill-default',
+      removable: true,
+      onRemove: () => {
+        selectedSeverities.value = []
+      }
+    })
+  }
+
+  if (timelineFocusFilter.value) {
+    const icon = timelineFocusFilter.value.type === 'agent' ? '🖥️ Host' : '🛡️ CVE'
+    chips.push({
+      id: 'timeline-focus',
+      label: `${icon} (Timeline): ${timelineFocusFilter.value.value}`,
+      variant: 'pill-primary',
+      removable: true,
+      onRemove: () => toggleTimelineEntityFilter(timelineFocusFilter.value.type, timelineFocusFilter.value.value)
+    })
+  }
+
+  if (searchQuery.value && searchQuery.value.trim()) {
+    chips.push({
+      id: 'search',
+      label: `🔍 "${searchQuery.value.trim()}"`,
+      variant: 'pill-default',
+      removable: true,
+      onRemove: clearSearch
+    })
+  }
+
+  return chips
+})
 
 const getSeverityLevel = (s) => {
   if (!s) return 0
@@ -457,12 +829,13 @@ const compareValues = (a, b, key) => {
   }
 }
 
-
 const updateFilterOptions = () => {
-  const agents = new Set()
-  const vulnIds = new Set()
-  const packages = new Set()
-  const severities = new Set()
+  const agents = new Set(agentOptions.value)
+  const vulnIds = new Set(vulnOptions.value)
+  const packages = new Set(packageOptions.value)
+  const standardSeverities = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW']
+  const severities = new Set(severityOptions.value.length ? severityOptions.value : standardSeverities)
+  standardSeverities.forEach(s => severities.add(s))
 
   vulns.value.forEach(vuln => {
     if (vuln.agent_name) agents.add(vuln.agent_name)
@@ -471,9 +844,15 @@ const updateFilterOptions = () => {
     if (vuln.severity) severities.add(vuln.severity.toUpperCase())
   })
 
-  agentOptions.value = Array.from(agents).sort()
-  vulnOptions.value = Array.from(vulnIds).sort()
-  packageOptions.value = Array.from(packages).sort()
+  if (agents.size || !agentOptions.value.length) {
+    agentOptions.value = Array.from(agents).sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }))
+  }
+  if (vulnIds.size || !vulnOptions.value.length) {
+    vulnOptions.value = Array.from(vulnIds).sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }))
+  }
+  if (packages.size || !packageOptions.value.length) {
+    packageOptions.value = Array.from(packages).sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }))
+  }
   severityOptions.value = Array.from(severities).sort((a, b) => {
     const levelA = getSeverityLevel(a.toLowerCase())
     const levelB = getSeverityLevel(b.toLowerCase())
@@ -511,18 +890,36 @@ const matchesScore = (vuln) => {
   return minOk && maxOk
 }
 
+const matchesTimelineFocus = (vuln) => {
+  if (!timelineFocusFilter.value) return true
+  if (timelineFocusFilter.value.type === 'agent') {
+    return vuln.agent_name === timelineFocusFilter.value.value
+  }
+  if (timelineFocusFilter.value.type === 'cve') {
+    return vuln.cve_id === timelineFocusFilter.value.value
+  }
+  return true
+}
+
 const filteredVulns = computed(() => {
+  if (isServerPaginated.value) {
+    return serverVulns.value
+  }
   return vulns.value.filter(vuln => {
     return matchesConnection(vuln) &&
            matchesAgent(vuln) &&
            matchesVuln(vuln) &&
            matchesPackage(vuln) &&
            matchesSeverity(vuln) &&
-           matchesScore(vuln)
+           matchesScore(vuln) &&
+           matchesTimelineFocus(vuln)
   })
 })
 
 const sortedVulns = computed(() => {
+  if (isServerPaginated.value) {
+    return serverVulns.value
+  }
   if (!sortKey.value) return filteredVulns.value
   return [...filteredVulns.value].sort((a, b) => {
     const cmp = compareValues(a, b, sortKey.value)
@@ -530,14 +927,175 @@ const sortedVulns = computed(() => {
   })
 })
 
+// === KPIs COMPUTADOS PARA VISTA UNIFICADA ===
+const kpiCriticalActiveCount = computed(() => {
+  if (
+    isServerPaginated.value &&
+    activePreset.value === 'critical' &&
+    !selectedStatus.value &&
+    selectedSeverities.value.length === 0 &&
+    !timelineFocusFilter.value
+  ) {
+    return totalItemsCount.value
+  }
+  const source = timelineFilteredVulnsData.value.length ? timelineFilteredVulnsData.value : filteredVulns.value
+  return source.filter(v => (v.severity || '').toUpperCase() === 'CRITICAL' && (v.status || 'ACTIVE').toUpperCase() === 'ACTIVE').length
+})
+
+const kpiAvgDwellDays = computed(() => {
+  if (timelineFilteredVulnsData.value.length > 0) {
+    return timelineAvgDwellDays.value
+  }
+  const source = filteredVulns.value
+  if (!source.length) return 0
+  let sum = 0
+  let count = 0
+  source.forEach(v => {
+    if (v.dwell_time_days !== undefined && v.dwell_time_days !== null && !Number.isNaN(Number(v.dwell_time_days))) {
+      sum += Number(v.dwell_time_days)
+      count += 1
+    } else if (v.first_seen && v.last_seen) {
+      const diff = new Date(v.last_seen).getTime() - new Date(v.first_seen).getTime()
+      if (!Number.isNaN(diff) && diff >= 0) {
+        sum += diff / 86400000
+        count += 1
+      }
+    }
+  })
+  return count > 0 ? sum / count : 0
+})
+
+const kpiUniqueAgentsCount = computed(() => {
+  if (timelineHasBuilt.value && timelineAgentSummaryList.value.length > 0) {
+    return timelineAgentSummaryList.value.length
+  }
+  const set = new Set(filteredVulns.value.map(v => v.agent_name).filter(Boolean))
+  return set.size || agentOptions.value.length
+})
+
+const kpiUniqueCvesCount = computed(() => {
+  if (timelineHasBuilt.value && timelineCveSummaryList.value.length > 0) {
+    return timelineCveSummaryList.value.length
+  }
+  const set = new Set(filteredVulns.value.map(v => v.cve_id).filter(Boolean))
+  return set.size || vulnOptions.value.length
+})
+
+// === ACCIONES LINEA DE TIEMPO UNIFICADA ===
+const applyTimelineNavigationDefaults = (initialZoom) => {
+  if (initialZoom !== undefined) {
+    timelineSetZoomLevel(initialZoom)
+  }
+  timelineJumpToEnd()
+}
+
+const refreshUnifiedTimeline = async () => {
+  timelineWarningDismissed.value = false
+  try {
+    const { initialZoom } = await timelineBuild()
+    applyTimelineNavigationDefaults(initialZoom)
+    // Enriquecer opciones desplegables con datos de la ventana temporal
+    const agents = new Set(agentOptions.value)
+    const cves = new Set(vulnOptions.value)
+    timelineAgentSummaryList.value.forEach(a => agents.add(a.name))
+    timelineCveSummaryList.value.forEach(c => cves.add(c.cve_id))
+    agentOptions.value = Array.from(agents).sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }))
+    vulnOptions.value = Array.from(cves).sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }))
+  } catch (err) {
+    console.error('Error refreshing unified timeline:', err)
+  }
+}
+
+const rebuildTimelineRange = () => {
+  if (!timelineHasBuilt.value) return
+  const { initialZoom } = timelineRebuildFromCache()
+  applyTimelineNavigationDefaults(initialZoom)
+}
+
+const setTimelinePeriod = (value) => {
+  timelinePeriod.value = value
+  rebuildTimelineRange()
+}
+
+watch(timelineCustomDate, () => {
+  if (timelinePeriod.value === 'day') {
+    rebuildTimelineRange()
+  }
+})
+
+watch(layoutMode, (newMode) => {
+  if (newMode !== 'table' && !timelineHasBuilt.value && isServerPaginated.value) {
+    void refreshUnifiedTimeline()
+  }
+})
+
+const openTimelineModal = (slot, filter = null) => {
+  if (filter && filter.agent) {
+    const filteredDetails = (slot.details || []).filter(v => v.agent_name === filter.agent)
+    timelineSelectedEvent.value = {
+      ...slot,
+      cardLabel: `${slot.cardLabel} — Equipo: ${filter.agent}`,
+      details: filteredDetails,
+      total: filteredDetails.length,
+      pending: filteredDetails.filter(v => v.status === 'ACTIVE').length,
+      resolved: filteredDetails.filter(v => v.status === 'RESOLVED').length
+    }
+  } else if (filter && filter.cve) {
+    const filteredDetails = (slot.details || []).filter(v => v.cve_id === filter.cve)
+    timelineSelectedEvent.value = {
+      ...slot,
+      cardLabel: `${slot.cardLabel} — CVE: ${filter.cve}`,
+      details: filteredDetails,
+      total: filteredDetails.length,
+      pending: filteredDetails.filter(v => v.status === 'ACTIVE').length,
+      resolved: filteredDetails.filter(v => v.status === 'RESOLVED').length
+    }
+  } else {
+    timelineSelectedEvent.value = slot
+  }
+  timelineModalOpen.value = true
+}
+
+const toggleTimelineEntityFilter = (type, value) => {
+  if (
+    timelineFocusFilter.value &&
+    timelineFocusFilter.value.type === type &&
+    timelineFocusFilter.value.value === value
+  ) {
+    timelineFocusFilter.value = null
+  } else {
+    timelineFocusFilter.value = { type, value }
+    if (layoutMode.value === 'timeline') {
+      layoutMode.value = 'split'
+    }
+  }
+  currentPage.value = 1
+  if (isServerPaginated.value) {
+    void fetchVulns(false)
+  }
+}
+
 // === LOGICA DE PAGINACION ===
 const totalPages = computed(() => {
-  return Math.ceil(sortedVulns.value.length / itemsPerPage)
+  if (isServerPaginated.value) {
+    return serverTotalPages.value
+  }
+  return Math.ceil(sortedVulns.value.length / itemsPerPage.value) || 1
+})
+
+const totalItemsCount = computed(() => {
+  if (isServerPaginated.value) {
+    return serverTotal.value
+  }
+  return sortedVulns.value.length
 })
 
 const paginatedVulns = computed(() => {
-  const start = (currentPage.value - 1) * itemsPerPage
-  const end = start + itemsPerPage
+  if (isServerPaginated.value) {
+    return serverVulns.value
+  }
+  const start = (currentPage.value - 1) * itemsPerPage.value
+  const end = start + itemsPerPage.value
   return sortedVulns.value.slice(start, end)
 })
 
@@ -552,7 +1110,7 @@ const visiblePages = computed(() => {
     return pages
   }
 
-  const middleSlots = maxNumericButtons - 2 // Reservamos 1 y ultima pagina.
+  const middleSlots = maxNumericButtons - 2
   pages.push(1)
 
   let start = Math.max(2, current - Math.floor(middleSlots / 2))
@@ -571,33 +1129,123 @@ const visiblePages = computed(() => {
   return pages
 })
 
+const goToPage = (p) => {
+  if (currentPage.value !== p && p >= 1 && p <= totalPages.value) {
+    currentPage.value = p
+    if (isServerPaginated.value) {
+      void fetchVulns(false)
+    }
+  }
+}
+
 const nextPage = () => {
-  if (currentPage.value < totalPages.value) currentPage.value++
+  if (currentPage.value < totalPages.value) {
+    currentPage.value++
+    if (isServerPaginated.value) {
+      void fetchVulns(false)
+    }
+  }
 }
 
 const prevPage = () => {
-  if (currentPage.value > 1) currentPage.value--
+  if (currentPage.value > 1) {
+    currentPage.value--
+    if (isServerPaginated.value) {
+      void fetchVulns(false)
+    }
+  }
 }
 
 const jumpBackward = () => {
-  currentPage.value = Math.max(1, currentPage.value - pageJump)
+  const target = Math.max(1, currentPage.value - pageJump)
+  if (currentPage.value !== target) {
+    currentPage.value = target
+    if (isServerPaginated.value) {
+      void fetchVulns(false)
+    }
+  }
 }
 
 const jumpForward = () => {
-  currentPage.value = Math.min(totalPages.value, currentPage.value + pageJump)
+  const target = Math.min(totalPages.value, currentPage.value + pageJump)
+  if (currentPage.value !== target) {
+    currentPage.value = target
+    if (isServerPaginated.value) {
+      void fetchVulns(false)
+    }
+  }
+}
+
+const onPageSizeChange = () => {
+  currentPage.value = 1
+  if (isServerPaginated.value) {
+    void fetchVulns(false)
+  }
+}
+
+const onSearchInput = () => {
+  if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
+  searchDebounceTimer = setTimeout(() => {
+    currentPage.value = 1
+    if (isServerPaginated.value) {
+      void fetchVulns(true)
+    } else {
+      rebuildTimelineRange()
+    }
+  }, 300)
+}
+
+const clearSearch = () => {
+  searchQuery.value = ''
+  currentPage.value = 1
+  if (isServerPaginated.value) {
+    void fetchVulns(true)
+  } else {
+    rebuildTimelineRange()
+  }
 }
 
 // Al filtrar o ordenar volvemos a la pagina 1
-watch(selectedConnection, () => { currentPage.value = 1 })
-watch(selectedAgents, () => { currentPage.value = 1 })
-watch(selectedVulns, () => { currentPage.value = 1 })
-watch(selectedPackages, () => { currentPage.value = 1 })
-watch(selectedSeverities, () => { currentPage.value = 1 })
-watch(scoreMin, () => { currentPage.value = 1 })
-watch(scoreMax, () => { currentPage.value = 1 })
+watch(selectedConnection, () => {
+  currentPage.value = 1
+  if (isServerPaginated.value) void fetchVulns(true)
+  else rebuildTimelineRange()
+})
+watch(selectedStatus, () => {
+  if (selectedStatus.value) {
+    activePreset.value = 'custom'
+  }
+  currentPage.value = 1
+  if (isServerPaginated.value) void fetchVulns(true)
+  else rebuildTimelineRange()
+})
+watch(selectedAgents, () => {
+  currentPage.value = 1
+  if (isServerPaginated.value) void fetchVulns(true)
+  else rebuildTimelineRange()
+})
+watch(selectedVulns, () => {
+  currentPage.value = 1
+  if (isServerPaginated.value) void fetchVulns(true)
+  else rebuildTimelineRange()
+})
+watch(selectedPackages, () => {
+  currentPage.value = 1
+  if (isServerPaginated.value) void fetchVulns(true)
+  else rebuildTimelineRange()
+})
+watch(selectedSeverities, () => {
+  if (selectedSeverities.value.length > 0) {
+    activePreset.value = 'custom'
+  }
+  currentPage.value = 1
+  if (isServerPaginated.value) void fetchVulns(true)
+  else rebuildTimelineRange()
+}, { deep: true })
+watch(scoreMin, () => { currentPage.value = 1; if (!isServerPaginated.value) rebuildTimelineRange() })
+watch(scoreMax, () => { currentPage.value = 1; if (!isServerPaginated.value) rebuildTimelineRange() })
 watch(sortKey, () => { currentPage.value = 1 })
 watch(sortOrder, () => { currentPage.value = 1 })
-
 
 const sortBy = (key) => {
   if (sortKey.value !== key) {
@@ -609,38 +1257,152 @@ const sortBy = (key) => {
     sortKey.value = ''
     sortOrder.value = ''
   }
+  currentPage.value = 1
+  if (isServerPaginated.value) {
+    void fetchVulns(false)
+  }
 }
 
 const onConnectionChange = () => {
-  // When connection changes, clear dependent filters
   selectedAgents.value = []
   selectedVulns.value = []
   selectedPackages.value = []
   selectedSeverities.value = []
   scoreMin.value = ''
   scoreMax.value = ''
+  timelineFocusFilter.value = null
+  currentPage.value = 1
+  if (isServerPaginated.value) {
+    void fetchVulns(true)
+  } else {
+    rebuildTimelineRange()
+  }
 }
 
-const clearFilters = () => {
+const setPreset = (preset) => {
+  activePreset.value = preset
   selectedConnection.value = ''
   selectedAgents.value = []
   selectedVulns.value = []
   selectedPackages.value = []
   selectedSeverities.value = []
+  selectedStatus.value = ''
   scoreMin.value = ''
   scoreMax.value = ''
+  searchQuery.value = ''
+  timelineFocusFilter.value = null
+  currentPage.value = 1
+
+  if (isServerPaginated.value) {
+    void fetchVulns(true)
+  } else {
+    rebuildTimelineRange()
+  }
 }
 
-const fetchVulns = async () => {
+const clearFilters = () => {
+  activePreset.value = 'all'
+  selectedConnection.value = ''
+  selectedStatus.value = ''
+  selectedAgents.value = []
+  selectedVulns.value = []
+  selectedPackages.value = []
+  selectedSeverities.value = []
+  scoreMin.value = ''
+  scoreMax.value = ''
+  searchQuery.value = ''
+  timelineFocusFilter.value = null
+  currentPage.value = 1
+  if (isServerPaginated.value) {
+    void fetchVulns(true)
+  } else {
+    rebuildTimelineRange()
+  }
+}
+
+const fetchVulns = async (refreshTimeline = true) => {
   loading.value = true
   error.value = ''
   try {
-    const res = await vulnService.getVulns()
-    if (res.data && res.data.length > 0) {
-      vulns.value = res.data
+    const params = {
+      page: currentPage.value,
+      pageSize: itemsPerPage.value,
+      sortBy: sortKey.value || 'detected_at',
+      sortOrder: sortOrder.value || 'desc',
+    }
+
+    if (selectedConnection.value) {
+      params.connectionId = selectedConnection.value
+    }
+
+    if (selectedStatus.value) {
+      params.status = selectedStatus.value
+    } else if (activePreset.value === 'critical') {
+      params.status = 'ACTIVE'
+    }
+
+    if (selectedSeverities.value.length > 0 && selectedSeverities.value.length < severityOptions.value.length) {
+      params.severity = selectedSeverities.value.join(',')
+    } else if (activePreset.value === 'critical' && selectedSeverities.value.length === 0) {
+      params.severity = 'CRITICAL'
+    }
+
+    if (searchQuery.value && searchQuery.value.trim()) {
+      params.search = searchQuery.value.trim()
+    }
+
+    if (selectedAgents.value.length === 1) {
+      params.agentName = selectedAgents.value[0]
+    } else if (timelineFocusFilter.value?.type === 'agent') {
+      params.agentName = timelineFocusFilter.value.value
+    }
+
+    if (selectedVulns.value.length === 1) {
+      params.cveId = selectedVulns.value[0]
+    } else if (timelineFocusFilter.value?.type === 'cve') {
+      params.cveId = timelineFocusFilter.value.value
+    }
+
+    if (selectedPackages.value.length === 1) {
+      params.packageName = selectedPackages.value[0]
+    }
+
+    const res = await vulnService.getVulns(params)
+
+    if (res?.data) {
+      if (res.data.items !== undefined) {
+        // Respuesta paginada server-side
+        isServerPaginated.value = true
+        serverVulns.value = res.data.items || []
+        serverTotal.value = res.data.total || 0
+        serverTotalPages.value = res.data.total_pages || 1
+        currentPage.value = res.data.page || 1
+        vulns.value = res.data.items || []
+
+        if (refreshTimeline && layoutMode.value !== 'table') {
+          void refreshUnifiedTimeline()
+        }
+      } else if (Array.isArray(res.data)) {
+        // Lista directa (compatibilidad hacia atrás y pruebas unitarias con mock)
+        isServerPaginated.value = false
+        vulns.value = res.data
+        serverTotal.value = res.data.length
+        serverTotalPages.value = Math.ceil(res.data.length / itemsPerPage.value) || 1
+
+        if (refreshTimeline) {
+          const { initialZoom } = timelineBuildFromVulns(res.data)
+          applyTimelineNavigationDefaults(initialZoom)
+        }
+      } else {
+        vulns.value = []
+        serverTotal.value = 0
+        serverTotalPages.value = 1
+      }
       updateFilterOptions()
     } else {
       vulns.value = []
+      serverTotal.value = 0
+      serverTotalPages.value = 1
     }
   } catch (err) {
     console.error('Error fetching vulns:', err)
@@ -664,7 +1426,7 @@ const syncVulns = async () => {
   error.value = ''
   try {
     await vulnService.syncVulns()
-    await fetchVulns()
+    await fetchVulns(true)
   } catch (err) {
     error.value = 'Error durante la sincronización con Wazuh. Verifica tu configuración en Admin Wazuh.'
   } finally {
@@ -683,11 +1445,10 @@ const formatDate = (dateString) => {
 
 const isNew = (firstSeenDate) => {
   if (!firstSeenDate) return false
-  const now = new Date()
-  const firstSeen = new Date(firstSeenDate)
-  const diffTime = Math.abs(now - firstSeen)
-  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
-  return diffDays <= 1
+  const firstSeenMs = new Date(firstSeenDate).getTime()
+  if (Number.isNaN(firstSeenMs)) return false
+  const diffTime = Math.abs(Date.now() - firstSeenMs)
+  return diffTime <= 24 * 60 * 60 * 1000
 }
 
 const getSeverityClass = (severity) => {
@@ -715,12 +1476,18 @@ const isRecentlySeen = (lastSeenDate) => {
 }
 
 const getTimelineProgress = (vuln) => {
-  
   if (vuln.dwell_time_days !== undefined && vuln.total_age_days !== undefined && vuln.total_age_days > 0) {
     if (vuln.dwell_time_days === 0) return 0
     return Math.min(100, Math.max(5, (vuln.dwell_time_days / vuln.total_age_days) * 100))
   }
-  
+  if (vuln.first_seen && vuln.last_seen) {
+    const first = new Date(vuln.first_seen).getTime()
+    const last = new Date(vuln.last_seen).getTime()
+    const diff = last - first
+    if (diff <= 0) return 0
+    const age = Math.max(1, Date.now() - first)
+    return Math.min(100, Math.max(5, (diff / age) * 100 || 50))
+  }
   return 0
 }
 
@@ -747,8 +1514,8 @@ const timeAgo = (date) => {
 }
 
 onMounted(() => {
-  fetchConnections()
-  fetchVulns()
+  void fetchConnections()
+  void fetchVulns()
 })
 </script>
 
@@ -813,7 +1580,7 @@ onMounted(() => {
   background-color: #f3f4f6;
   border-radius: 2px;
   margin-left: 10px;
-  width: 2px; /* Vertical track look */
+  width: 2px;
   height: 12px;
   position: relative;
 }
@@ -827,7 +1594,6 @@ onMounted(() => {
   border-radius: 2px;
 }
 
-/* Radar pulse for active items */
 .pulse-radar {
   position: relative;
 }
@@ -847,83 +1613,171 @@ onMounted(() => {
   0% { transform: scale(1); opacity: 0.4; }
   100% { transform: scale(2.5); opacity: 0; }
 }
+
 .header-actions {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
-  margin-bottom: 1.5rem;
+  align-items: center;
+  margin-bottom: 2rem;
 }
 
-th {
+.title {
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: var(--text-main);
+  margin-bottom: 0.25rem;
+}
+
+.subtitle {
+  color: var(--text-muted);
+  font-size: 0.95rem;
+}
+
+.dashboard-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  max-width: 460px;
+  min-width: 260px;
+}
+
+.search-box .search-icon {
+  position: absolute;
+  left: 0.85rem;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.search-box .search-input {
+  width: 100%;
+  padding: 0.55rem 2.2rem 0.55rem 2.4rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-main);
+  font-size: 0.85rem;
+  transition: all 0.2s;
+}
+
+.search-box .search-input:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.15);
+}
+
+.btn-clear-search {
+  position: absolute;
+  right: 0.6rem;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0.2rem 0.4rem;
+  font-size: 0.8rem;
+  border-radius: 4px;
+}
+
+.btn-clear-search:hover {
+  color: var(--text-main);
+}
+
+.pagination-info-group {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+}
+
+.page-size-selector {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.select-page-size {
+  width: auto;
   cursor: pointer;
 }
 
-.sort-indicator {
-  margin-left: 0.5rem;
-  display: inline-block;
-  transition: transform 0.2s ease;
+.table-wrapper {
+  overflow-x: auto;
 }
 
-.vuln-table .col-severity { width: 12%; }
-.vuln-table .col-cve { width: 15%; }
-.vuln-table .col-agent { width: 15%; }
-.vuln-table .col-package { width: 28%; }
-.vuln-table .col-timeline { width: 20%; }
+.vuln-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 0.9rem;
+}
 
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
+.vuln-table th {
+  background-color: var(--bg-panel);
+  padding: 0.85rem 1.2rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  user-select: none;
+  transition: color 0.15s;
+}
+
+.vuln-table th:hover {
+  color: var(--text-main);
+}
+
+.sort-indicator {
+  display: inline-block;
+  vertical-align: middle;
+  margin-left: 0.25rem;
 }
 
 .rotate-180 {
   transform: rotate(180deg);
 }
 
-.empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: 3rem;
-  color: var(--text-muted);
+.vuln-table td {
+  padding: 1rem 1.2rem;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-main);
+  vertical-align: middle;
 }
 
-.spinner-box {
-  margin-bottom: 1rem;
-}
-
-.shield-box {
-  width: 80px;
-  height: 80px;
-  background-color: var(--success-bg);
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin: 0 auto 1.5rem;
-  border: 4px solid rgba(16, 185, 129, 0.1);
+.vuln-table tr:hover td {
+  background-color: var(--bg-hover);
 }
 
 .font-medium {
   font-weight: 500;
 }
+
 .text-black {
   color: var(--text-main);
-  font-weight: 400;
+  font-family: monospace;
 }
 
 .agent-info {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  color: var(--text-main);
+}
+
+.agent-info svg {
   color: var(--text-muted);
 }
 
@@ -933,48 +1787,52 @@ th {
 }
 
 .pkg-name {
-  color: var(--text-main);
   font-weight: 500;
 }
 
 .pkg-version {
+  font-size: 0.75rem;
   color: var(--text-muted);
-  font-size: 0.8rem;
 }
 
-.timeline-info {
+.badge {
+  display: inline-block;
+  padding: 0.25rem 0.6rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.badge-critical {
+  background-color: rgba(239, 68, 68, 0.15);
+  color: var(--danger);
+  border: 1px solid rgba(239, 68, 68, 0.2);
+}
+
+.badge-medium {
+  background-color: rgba(245, 158, 11, 0.15);
+  color: var(--warning);
+  border: 1px solid rgba(245, 158, 11, 0.2);
+}
+
+.badge-low {
+  background-color: rgba(16, 185, 129, 0.15);
+  color: var(--primary);
+  border: 1px solid rgba(16, 185, 129, 0.2);
+}
+
+.empty-state {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
-  font-size: 0.8rem;
+  align-items: center;
+  justify-content: center;
+  padding: 5rem 2rem;
   color: var(--text-muted);
 }
 
-.timeline-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.timeline-label {
-  color: #6b7280;
-}
-
-.pulse-dot {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background-color: var(--primary);
-  margin-right: 0.35rem;
-  box-shadow: 0 0 0 0 rgba(135, 197, 62, 0.7);
-  animation: pulse 1.5s infinite;
-}
-
-@keyframes pulse {
-  0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(135, 197, 62, 0.7); }
-  70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(135, 197, 62, 0); }
-  100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(135, 197, 62, 0); }
+.spinner-box, .shield-box {
+  margin-bottom: 1rem;
 }
 
 .alert {
@@ -1086,8 +1944,34 @@ th {
   justify-content: flex-end;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.75rem 0;
-  margin-bottom: 0.5rem;
+}
+
+.btn-preset {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.55rem 0.85rem;
+  background-color: var(--bg-dark);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 500;
+  transition: all 0.2s ease;
+}
+
+.btn-preset:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-main);
+  border-color: var(--border);
+}
+
+.btn-preset-active {
+  background-color: rgba(34, 197, 94, 0.15);
+  color: var(--primary);
+  border-color: var(--primary);
+  font-weight: 600;
 }
 
 .btn-filter-toggle {
@@ -1176,12 +2060,25 @@ th {
   border-right: none; 
 }
 
-.f-group label { 
+.f-group > label,
+.f-group > .filter-label {
   font-size: 0.7rem; 
   font-weight: 700; 
   color: var(--text-muted); 
   text-transform: uppercase; 
   margin-bottom: 0.5rem; 
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .filter-input, .dd-btn { 
@@ -1313,6 +2210,131 @@ th {
 .badge-low {
   background: rgba(59, 130, 246, 0.15);
   color: #3b82f6;
+}
+
+/* Unified Console Layout & Filter Strip */
+.title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.unified-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.18rem 0.6rem;
+  border-radius: 999px;
+  background: rgba(110, 164, 42, 0.12);
+  color: var(--primary-hover);
+  border: 1px solid rgba(110, 164, 42, 0.35);
+}
+
+.header-right-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.layout-switcher {
+  display: flex;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 3px;
+  gap: 3px;
+  box-shadow: var(--shadow-sm);
+}
+
+.layout-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 0.42rem 0.75rem;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  white-space: nowrap;
+}
+
+.layout-btn:hover {
+  color: var(--text-main);
+}
+
+.layout-btn.active {
+  background: var(--primary);
+  color: #ffffff;
+  box-shadow: 0 2px 6px var(--primary-glow);
+}
+
+.active-filters-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.6rem 0.9rem;
+  margin-bottom: 1.15rem;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 0.78rem;
+}
+
+.afs-label {
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.afs-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.6rem;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.73rem;
+}
+
+.pill-default {
+  background: var(--bg-dark);
+  color: var(--text-main);
+  border: 1px solid var(--border);
+}
+
+.pill-primary {
+  background: rgba(110, 164, 42, 0.14);
+  color: var(--primary-hover);
+  border: 1px solid rgba(110, 164, 42, 0.35);
+}
+
+.pill-danger {
+  background: var(--danger-bg);
+  color: var(--danger);
+  border: 1px solid rgba(220, 38, 38, 0.3);
+}
+
+.afs-remove {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-weight: 800;
+  cursor: pointer;
+  padding: 0 0.15rem;
+  line-height: 1;
+}
+
+.afs-sync-badge {
+  margin-left: auto;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #1d4ed8;
+  background: rgba(59, 130, 246, 0.1);
+  border: 1px solid rgba(59, 130, 246, 0.25);
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
 }
 
 @media (max-width: 1400px) {

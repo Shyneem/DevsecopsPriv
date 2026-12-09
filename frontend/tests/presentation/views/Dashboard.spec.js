@@ -963,12 +963,18 @@ describe('Dashboard.vue', () => {
         })
 
         it('returns true for dates 24 hours ago (boundary)', async () => {
-            vulnService.getVulns.mockResolvedValueOnce({ data: [] })
-            const wrapper = mount(Dashboard)
-            await flushPromises()
+            vi.useFakeTimers()
+            try {
+                vi.setSystemTime(new Date('2026-12-08T12:00:00.000Z'))
+                vulnService.getVulns.mockResolvedValueOnce({ data: [] })
+                const wrapper = mount(Dashboard)
+                await flushPromises()
 
-            const oneDayAgo = new Date(Date.now() - 1000 * 60 * 60 * 24).toISOString()
-            expect(wrapper.vm.isNew(oneDayAgo)).toBe(true)
+                const oneDayAgo = new Date(Date.now() - 1000 * 60 * 60 * 24).toISOString()
+                expect(wrapper.vm.isNew(oneDayAgo)).toBe(true)
+            } finally {
+                vi.useRealTimers()
+            }
         })
 
         it('returns false for dates older than 24 hours', async () => {

@@ -1,0 +1,29 @@
+title = "VulnApp DevSecOps Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "vulnapp-hardcoded-jwt-or-encryption-secret"
+description = "Detects hardcoded JWT_SECRET, ENCRYPTION_KEY, or WAZUH_PASSWORD assignments"
+regex = '''(?i)(JWT_SECRET|ENCRYPTION_KEY|WAZUH_PASSWORD)\s*[:=]\s*["']?([A-Za-z0-9_\-/+=]{32,})["']?'''
+secretGroup = 2
+entropy = 3.6
+tags = ["key", "vulnapp", "secret"]
+
+  [rules.allowlist]
+  regexes = [
+    '''^CHANGE_ME_''',
+    '''^test-secret-key''',
+  ]
+
+[allowlist]
+description = "Allowlist unit test fixtures, build directories, and hash lockfiles"
+paths = [
+  '''(^|/)vuln-api/tests/''',
+  '''(^|/)frontend/tests/''',
+  '''(^|/)\.venv/''',
+  '''(^|/)node_modules/''',
+  '''package-lock\.json$''',
+  '''vuln-api/requirements\.txt$''',
+]

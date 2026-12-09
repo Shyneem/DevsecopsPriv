@@ -109,7 +109,7 @@ def test_sync_vulnerabilities_unauthorized(client, db_session):
 @patch("app.main.fetch_all_vulns")
 def test_sync_vulnerabilities_success(mock_fetch, client, db_session):
     from app.auth import hash_password
-    test_user = User(username="admin", password_hash=hash_password("admin"), is_active=True)
+    test_user = User(username="admin", password_hash=hash_password("admin"), is_active=True, role="system_admin")
     db_session.add(test_user)
     conn = WazuhConnection(
         name="test", indexer_url="https://wazuh.local:9200",
@@ -740,7 +740,7 @@ def test_rbac_group_admin_allowed_on_connections_but_forbidden_on_users(mock_tes
 
     payload = {
         "name": "updated-conn",
-        "indexer_url": "https://wazuh.local:9200",
+        "indexer_url": "https://localhost:9200",
         "wazuh_user": "admin",
         "wazuh_password": "secret",
     }

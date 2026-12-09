@@ -95,7 +95,8 @@ jobs:
         run: |
           python -m venv .venv
           .venv/bin/pip install --upgrade pip
-          .venv/bin/pip install -r requirements.txt pytest pytest-cov
+          .venv/bin/pip install -r requirements.txt
+          .venv/bin/pip install pytest pytest-cov
           export JWT_SECRET="$(openssl rand -hex 32)"
           export ENCRYPTION_KEY="$(.venv/bin/python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')"
           .venv/bin/python -m pytest tests/ \

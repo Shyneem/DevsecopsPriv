@@ -37,6 +37,7 @@ jobs:
             --config .gitleaks.toml \
             --report-format json \
             --report-path reports/gitleaks-dir.json \
+            --verbose \
             --redact \
             --exit-code 1
 
@@ -61,6 +62,7 @@ jobs:
             --log-opts="${LOG_OPTS}" \
             --report-format json \
             --report-path reports/gitleaks-git.json \
+            --verbose \
             --redact \
             --exit-code 1
 

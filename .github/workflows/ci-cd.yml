@@ -1,0 +1,440 @@
+name: DevSecOps CI/CD Pipeline (8 Stages)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    types: [ opened, synchronize, reopened ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  # ============================================================================
+  # STAGE 1: CHECKOUT & SECRET SCANNING (FAIL-FAST)
+  # ============================================================================
+  stage-1-secret-scanning:
+    name: "Stage 1: Checkout & Secret Scanning"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Gitleaks
+        run: |
+          mkdir -p reports
+          GITLEAKS_VERSION="8.21.2"
+          curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar -xz -C /usr/local/bin gitleaks
+          gitleaks version
+
+      - name: Secret Scan — Working Tree Snapshot (Fail-Fast)
+        run: |
+          gitleaks dir . \
+            --config .gitleaks.toml \
+            --report-format json \
+            --report-path reports/gitleaks-dir.json \
+            --redact \
+            --exit-code 1
+
+      - name: Secret Scan — Incoming Git Commits (Fail-Fast)
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          CURRENT_SHA: ${{ github.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$PR_BASE_SHA" ]; then
+            LOG_OPTS="${PR_BASE_SHA}..${PR_HEAD_SHA}"
+          elif [ -n "$PUSH_BEFORE" ] && [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]; then
+            LOG_OPTS="${PUSH_BEFORE}..${CURRENT_SHA}"
+          else
+            LOG_OPTS="-n 1 ${CURRENT_SHA}"
+          fi
+          echo "Scanning commit range: ${LOG_OPTS}"
+          gitleaks git . \
+            --config .gitleaks.toml \
+            --log-opts="${LOG_OPTS}" \
+            --report-format json \
+            --report-path reports/gitleaks-git.json \
+            --redact \
+            --exit-code 1
+
+      - name: Upload Gitleaks Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stage1-gitleaks-reports
+          path: reports/
+          if-no-files-found: warn
+
+  # ============================================================================
+  # STAGE 2: BUILD & UNIT TESTS (FAIL-FAST)
+  # ============================================================================
+  stage-2-build-unit-tests:
+    name: "Stage 2: Build & Unit Tests"
+    runs-on: ubuntu-latest
+    needs: [ stage-1-secret-scanning ]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run Backend Unit Tests & Coverage (pytest)
+        working-directory: ./vuln-api
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install --upgrade pip
+          .venv/bin/pip install -r requirements.txt pytest pytest-cov
+          export JWT_SECRET="$(openssl rand -hex 32)"
+          export ENCRYPTION_KEY="$(.venv/bin/python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')"
+          .venv/bin/python -m pytest tests/ \
+            --junitxml=junit/test-results.xml \
+            --cov=app \
+            --cov-report=xml:coverage.xml \
+            --cov-report=term-missing \
+            -q
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Frontend Dependencies, Unit Tests & Production Build
+        working-directory: ./frontend
+        run: |
+          npm ci
+          npm run test:coverage
+          npm run build
+
+      - name: Upload Unit Test & Coverage Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: stage2-coverage-reports
+          path: |
+            vuln-api/coverage.xml
+            vuln-api/junit/test-results.xml
+            frontend/coverage/lcov.info
+
+  # ============================================================================
+  # STAGE 3: SAST & SCA ANALYSIS
+  # ============================================================================
+  stage-3-sast-sca:
+    name: "Stage 3: SAST & SCA Analysis"
+    runs-on: ubuntu-latest
+    needs: [ stage-2-build-unit-tests ]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download Coverage Artifacts from Stage 2
+        uses: actions/download-artifact@v4
+        with:
+          name: stage2-coverage-reports
+          path: .
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install SAST & SCA Tools (Bandit, Semgrep, pip-audit)
+        run: |
+          mkdir -p reports
+          python -m pip install --upgrade pip bandit semgrep pip-audit
+
+      - name: SAST — Bandit (Python Backend)
+        run: |
+          bandit -r vuln-api/app -ll -f json -o reports/bandit.json --exit-zero
+
+      - name: SAST — Semgrep (OWASP Top 10 & Wazuh TLS/Filter Rules)
+        run: >-
+          semgrep scan
+          --config p/security-audit
+          --config p/owasp-top-ten
+          --config .semgrep/owasp-wazuh-rules.yml
+          --severity ERROR
+          --json
+          --output reports/semgrep.json
+          vuln-api/app frontend/src
+
+      - name: SAST — SonarCloud Scan & Quality Gate
+        if: ${{ secrets.SONARTOKEN != '' }}
+        uses: SonarSource/sonarqube-scan-action@v5.0.0
+        with:
+          args: >
+            -Dsonar.projectKey=Shyneem_DevsecopsPriv
+            -Dsonar.organization=devsecops-vuln
+            -Dsonar.python.coverage.reportPaths=vuln-api/coverage.xml
+            -Dsonar.javascript.lcov.reportPaths=frontend/coverage/lcov.info
+            -Dsonar.sources=vuln-api/app,frontend/src
+            -Dsonar.tests=vuln-api/tests,frontend/tests
+            -Dsonar.qualitygate.wait=true
+        env:
+          SONAR_TOKEN: ${{ secrets.SONARTOKEN }}
+
+      - name: SCA — Trivy Filesystem Dependency Audit (Direct & Transitive)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          scanners: 'vuln'
+          format: 'json'
+          output: 'reports/trivy-fs.json'
+          severity: 'CRITICAL,HIGH,MEDIUM,LOW'
+          ignore-unfixed: true
+          exit-code: '0'
+
+      - name: SCA — Supplementary Language Audits (pip-audit & npm audit)
+        run: |
+          python -m venv /tmp/audit-venv
+          /tmp/audit-venv/bin/pip install -r vuln-api/requirements.txt
+          /tmp/audit-venv/bin/pip install pip-audit
+          /tmp/audit-venv/bin/pip-audit -f json -o reports/pip-audit.json || true
+          npm --prefix frontend audit --omit=dev --json > reports/npm-audit.json || true
+
+      - name: Upload SAST & SCA Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stage3-sast-sca-reports
+          path: reports/
+          if-no-files-found: warn
+
+  # ============================================================================
+  # STAGE 4: CONTAINER BUILD & IMAGE SCAN
+  # ============================================================================
+  stage-4-container-scan:
+    name: "Stage 4: Container Build & Image Scan"
+    runs-on: ubuntu-latest
+    needs: [ stage-3-sast-sca ]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Backend & Frontend Container Images
+        run: |
+          mkdir -p reports
+          docker build -t vulnapp-api:${{ github.sha }} ./vuln-api
+          docker build --build-arg VITE_API_URL=/api -t vulnapp-frontend:${{ github.sha }} ./frontend
+
+      - name: Scan Backend Container Image (Trivy — OS & Python Packages)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: 'vulnapp-api:${{ github.sha }}'
+          format: 'json'
+          output: 'reports/trivy-image-api.json'
+          scanners: 'vuln'
+          severity: 'CRITICAL,HIGH,MEDIUM,LOW'
+          ignore-unfixed: true
+          exit-code: '0'
+
+      - name: Scan Frontend Container Image (Trivy — OS & Nginx Packages)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: 'vulnapp-frontend:${{ github.sha }}'
+          format: 'json'
+          output: 'reports/trivy-image-frontend.json'
+          scanners: 'vuln'
+          severity: 'CRITICAL,HIGH,MEDIUM,LOW'
+          ignore-unfixed: true
+          exit-code: '0'
+
+      - name: Upload Container Scan Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stage4-container-scan-reports
+          path: reports/
+          if-no-files-found: warn
+
+  # ============================================================================
+  # STAGE 5: DEPLOY TO STAGING
+  # ============================================================================
+  stage-5-deploy-staging:
+    name: "Stage 5: Deploy to Staging"
+    runs-on: ubuntu-latest
+    needs: [ stage-4-container-scan ]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Deploy & Verify Staging Environment
+        env:
+          STAGING_SSH_HOST: ${{ secrets.STAGING_SSH_HOST }}
+          STAGING_SSH_USER: ${{ secrets.STAGING_SSH_USER }}
+          STAGING_SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+          STAGING_DEPLOY_PATH: ${{ secrets.STAGING_DEPLOY_PATH }}
+        run: |
+          if [ -n "$STAGING_SSH_HOST" ] && [ -n "$STAGING_SSH_KEY" ]; then
+            echo "[+] Deploying to remote Staging host (${STAGING_SSH_HOST})..."
+            mkdir -p ~/.ssh
+            echo "$STAGING_SSH_KEY" > ~/.ssh/id_staging
+            chmod 600 ~/.ssh/id_staging
+            ssh -o StrictHostKeyChecking=accept-new -i ~/.ssh/id_staging "${STAGING_SSH_USER}@${STAGING_SSH_HOST}" \
+              "cd ${STAGING_DEPLOY_PATH:-~/DevsecopsPriv} && git pull && docker compose up -d --build"
+            rm -f ~/.ssh/id_staging
+          else
+            echo "[+] Validating containerized Staging stack in isolated CI environment..."
+            chmod +x .github/scripts/setup_staging_env.sh
+            .github/scripts/setup_staging_env.sh
+          fi
+
+      - name: Clean up ephemeral Staging stack
+        if: always()
+        run: |
+          docker compose down -v 2>/dev/null || true
+          rm -f .env
+
+  # ============================================================================
+  # STAGE 6: DAST EXECUTION (OWASP ZAP & RUNTIME HTTP/FILTER CHECKS)
+  # ============================================================================
+  stage-6-dast:
+    name: "Stage 6: DAST Execution"
+    runs-on: ubuntu-latest
+    needs: [ stage-5-deploy-staging ]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Start Staging Target for Dynamic Testing
+        env:
+          REMOTE_STAGING_URL: ${{ secrets.STAGING_URL }}
+        run: |
+          mkdir -p reports
+          chmod 777 reports
+          if [ -z "$REMOTE_STAGING_URL" ]; then
+            chmod +x .github/scripts/setup_staging_env.sh
+            .github/scripts/setup_staging_env.sh
+          else
+            echo "[+] Using remote Staging URL for DAST: ${REMOTE_STAGING_URL}"
+          fi
+
+      - name: Runtime Security Checks (HTTP Headers, 401/403 Session & Filter Injection)
+        env:
+          STAGING_URL: ${{ secrets.STAGING_URL != '' && secrets.STAGING_URL || 'https://localhost' }}
+        run: |
+          python3 .github/scripts/verify_runtime_security.py
+
+      - name: DAST — OWASP ZAP Baseline Scan
+        env:
+          REMOTE_STAGING_URL: ${{ secrets.STAGING_URL }}
+        run: |
+          ZAP_TARGET="${REMOTE_STAGING_URL:-https://host.docker.internal}"
+          echo "[+] Running OWASP ZAP Baseline Scan against ${ZAP_TARGET}..."
+          docker run --rm \
+            --add-host=host.docker.internal:host-gateway \
+            -v "$PWD/reports:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py \
+              -t "${ZAP_TARGET}" \
+              -J zap-report.json \
+              -r zap-report.html \
+              -m 1 \
+              -I
+
+      - name: Tear down ephemeral Staging target
+        if: always()
+        run: |
+          docker compose down -v 2>/dev/null || true
+          rm -f .env
+
+      - name: Upload DAST Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stage6-dast-reports
+          path: reports/
+          if-no-files-found: warn
+
+  # ============================================================================
+  # STAGE 7: SECURITY QUALITY GATE (EXIT 1 ON HIGH/CRITICAL OR LOW COVERAGE)
+  # ============================================================================
+  stage-7-security-quality-gate:
+    name: "Stage 7: SECURITY QUALITY GATE"
+    runs-on: ubuntu-latest
+    needs:
+      - stage-2-build-unit-tests
+      - stage-3-sast-sca
+      - stage-4-container-scan
+      - stage-6-dast
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download Coverage Reports
+        uses: actions/download-artifact@v4
+        with:
+          name: stage2-coverage-reports
+          path: .
+
+      - name: Download SAST & SCA Reports
+        uses: actions/download-artifact@v4
+        with:
+          name: stage3-sast-sca-reports
+          path: reports/
+
+      - name: Download Container Scan Reports
+        uses: actions/download-artifact@v4
+        with:
+          name: stage4-container-scan-reports
+          path: reports/
+
+      - name: Download DAST Reports
+        uses: actions/download-artifact@v4
+        with:
+          name: stage6-dast-reports
+          path: reports/
+
+      - name: Evaluate Unified Security Quality Gate (Fail on Critical/High)
+        run: |
+          python3 .github/scripts/security_quality_gate.py
+
+      - name: Upload Consolidated Security Reports Bundle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: consolidated-security-reports-pep2
+          path: reports/
+
+  # ============================================================================
+  # STAGE 8: DEPLOY TO PRODUCTION
+  # ============================================================================
+  stage-8-deploy-production:
+    name: "Stage 8: Deploy to Production"
+    runs-on: ubuntu-latest
+    needs: [ stage-7-security-quality-gate ]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    environment: production
+    steps:
+      - name: Deploy Hardened Stack to Production
+        env:
+          PROD_SSH_HOST: ${{ secrets.PROD_SSH_HOST }}
+          PROD_SSH_USER: ${{ secrets.PROD_SSH_USER }}
+          PROD_SSH_KEY: ${{ secrets.PROD_SSH_KEY }}
+          PROD_DEPLOY_PATH: ${{ secrets.PROD_DEPLOY_PATH }}
+        run: |
+          if [ -n "$PROD_SSH_HOST" ] && [ -n "$PROD_SSH_KEY" ]; then
+            echo "[+] Security Quality Gate PASSED. Deploying to Production (${PROD_SSH_HOST})..."
+            mkdir -p ~/.ssh
+            echo "$PROD_SSH_KEY" > ~/.ssh/id_prod
+            chmod 600 ~/.ssh/id_prod
+            ssh -o StrictHostKeyChecking=accept-new -i ~/.ssh/id_prod "${PROD_SSH_USER}@${PROD_SSH_HOST}" \
+              "cd ${PROD_DEPLOY_PATH:-~/DevsecopsPriv} && git pull origin main && docker compose up -d --build"
+            rm -f ~/.ssh/id_prod
+            echo "[+] Production deployment completed successfully."
+          else
+            echo "[+] Security Quality Gate PASSED on main. Configure PROD_SSH_HOST, PROD_SSH_USER, and PROD_SSH_KEY in GitHub Secrets to enable remote production SSH deployment."
+          fi

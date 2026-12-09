@@ -171,7 +171,6 @@ jobs:
           vuln-api/app frontend/src
 
       - name: SAST — SonarCloud Scan & Quality Gate
-        if: ${{ secrets.SONARTOKEN != '' }}
         uses: SonarSource/sonarqube-scan-action@v5.0.0
         with:
           args: >
@@ -324,8 +323,9 @@ jobs:
 
       - name: Runtime Security Checks (HTTP Headers, 401/403 Session & Filter Injection)
         env:
-          STAGING_URL: ${{ secrets.STAGING_URL != '' && secrets.STAGING_URL || 'https://localhost' }}
+          REMOTE_STAGING_URL: ${{ secrets.STAGING_URL }}
         run: |
+          export STAGING_URL="${REMOTE_STAGING_URL:-https://localhost}"
           python3 .github/scripts/verify_runtime_security.py
 
       - name: DAST — OWASP ZAP Baseline Scan

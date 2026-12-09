@@ -188,16 +188,19 @@ jobs:
           SONAR_TOKEN: ${{ secrets.SONARTOKEN }}
 
       - name: SCA — Trivy Filesystem Dependency Audit (Direct & Transitive)
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          scan-type: 'fs'
-          scan-ref: '.'
-          scanners: 'vuln'
-          format: 'json'
-          output: 'reports/trivy-fs.json'
-          severity: 'CRITICAL,HIGH,MEDIUM,LOW'
-          ignore-unfixed: true
-          exit-code: '0'
+        run: |
+          docker run --rm \
+            -v "$PWD:/workspace" \
+            -w /workspace \
+            ghcr.io/aquasecurity/trivy:latest fs \
+              --scanners vuln \
+              --severity CRITICAL,HIGH,MEDIUM,LOW \
+              --ignore-unfixed \
+              --format json \
+              --output reports/trivy-fs.json \
+              --exit-code 0 \
+              .
+          sudo chmod -R a+rX reports
 
       - name: SCA — Supplementary Language Audits (pip-audit & npm audit)
         run: |
@@ -233,26 +236,36 @@ jobs:
           docker build --build-arg VITE_API_URL=/api -t vulnapp-frontend:${{ github.sha }} ./frontend
 
       - name: Scan Backend Container Image (Trivy — OS & Python Packages)
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          image-ref: 'vulnapp-api:${{ github.sha }}'
-          format: 'json'
-          output: 'reports/trivy-image-api.json'
-          scanners: 'vuln'
-          severity: 'CRITICAL,HIGH,MEDIUM,LOW'
-          ignore-unfixed: true
-          exit-code: '0'
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$PWD:/workspace" \
+            -w /workspace \
+            ghcr.io/aquasecurity/trivy:latest image \
+              --scanners vuln \
+              --severity CRITICAL,HIGH,MEDIUM,LOW \
+              --ignore-unfixed \
+              --format json \
+              --output reports/trivy-image-api.json \
+              --exit-code 0 \
+              "vulnapp-api:${{ github.sha }}"
+          sudo chmod -R a+rX reports
 
       - name: Scan Frontend Container Image (Trivy — OS & Nginx Packages)
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          image-ref: 'vulnapp-frontend:${{ github.sha }}'
-          format: 'json'
-          output: 'reports/trivy-image-frontend.json'
-          scanners: 'vuln'
-          severity: 'CRITICAL,HIGH,MEDIUM,LOW'
-          ignore-unfixed: true
-          exit-code: '0'
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$PWD:/workspace" \
+            -w /workspace \
+            ghcr.io/aquasecurity/trivy:latest image \
+              --scanners vuln \
+              --severity CRITICAL,HIGH,MEDIUM,LOW \
+              --ignore-unfixed \
+              --format json \
+              --output reports/trivy-image-frontend.json \
+              --exit-code 0 \
+              "vulnapp-frontend:${{ github.sha }}"
+          sudo chmod -R a+rX reports
 
       - name: Upload Container Scan Reports
         if: always()

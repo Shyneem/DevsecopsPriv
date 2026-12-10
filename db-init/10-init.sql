@@ -2,9 +2,6 @@
 SELECT 'CREATE DATABASE sonarqube'
 WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'sonarqube')\gexec
 
--- Conectar a la base de datos principal de la aplicación
-\c vulnerabilidades_db;
-
 -- Habilitar extensión TimescaleDB
 CREATE EXTENSION IF NOT EXISTS timescaledb CASCADE;
 

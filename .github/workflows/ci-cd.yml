@@ -168,7 +168,6 @@ jobs:
           --config p/security-audit
           --config p/owasp-top-ten
           --config .semgrep/owasp-wazuh-rules.yml
-          --severity ERROR
           --json
           --output reports/semgrep.json
           vuln-api/app frontend/src
@@ -195,7 +194,7 @@ jobs:
             ghcr.io/aquasecurity/trivy:latest fs \
               --scanners vuln \
               --severity CRITICAL,HIGH,MEDIUM,LOW \
-              --ignore-unfixed \
+              --include-dev-deps \
               --format json \
               --output reports/trivy-fs.json \
               --exit-code 0 \
@@ -204,11 +203,31 @@ jobs:
 
       - name: SCA — Supplementary Language Audits (pip-audit & npm audit)
         run: |
-          python -m venv /tmp/audit-venv
-          /tmp/audit-venv/bin/pip install -r vuln-api/requirements.txt
-          /tmp/audit-venv/bin/pip install pip-audit
-          /tmp/audit-venv/bin/pip-audit -f json -o reports/pip-audit.json || true
-          npm --prefix frontend audit --omit=dev --json > reports/npm-audit.json || true
+          set +e
+          pip-audit \
+            --requirement vuln-api/requirements.txt \
+            --no-deps \
+            --disable-pip \
+            --format json \
+            --output reports/pip-audit.json
+          pip_audit_status=$?
+          set -e
+          if [ "$pip_audit_status" -gt 1 ]; then
+            echo "pip-audit failed to complete (exit $pip_audit_status)." >&2
+            exit "$pip_audit_status"
+          fi
+
+          set +e
+          npm --prefix frontend audit --json --audit-level=high > reports/npm-audit.json
+          npm_audit_status=$?
+          set -e
+          if [ "$npm_audit_status" -gt 1 ]; then
+            echo "npm audit failed to complete (exit $npm_audit_status)." >&2
+            exit "$npm_audit_status"
+          fi
+
+      - name: Generate exportable SAST/SCA reports (JSON, SARIF, HTML)
+        run: python3 .github/scripts/export_sast_sca_reports.py
 
       - name: Upload SAST & SCA Reports
         if: always()
@@ -232,8 +251,8 @@ jobs:
       - name: Build Backend & Frontend Container Images
         run: |
           mkdir -p reports
-          docker build -t vulnapp-api:${{ github.sha }} ./vuln-api
-          docker build --build-arg VITE_API_URL=/api -t vulnapp-frontend:${{ github.sha }} ./frontend
+          docker build --pull -t vulnapp-api:${{ github.sha }} ./vuln-api
+          docker build --pull --build-arg VITE_API_URL=/api -t vulnapp-frontend:${{ github.sha }} ./frontend
 
       - name: Scan Backend Container Image (Trivy — OS & Python Packages)
         run: |

@@ -102,6 +102,21 @@ def parse_trivy(path: Path) -> tuple[int, int, str]:
     return crit, high, "OK"
 
 
+def parse_npm_audit(path: Path) -> tuple[int, int, str]:
+    data = load_json(path)
+    if not isinstance(data, dict) or not isinstance(data.get("vulnerabilities"), dict):
+        return 0, 0, "MISSING"
+    crit = 0
+    high = 0
+    for vuln in data["vulnerabilities"].values():
+        severity = str(vuln.get("severity", "")).upper()
+        if severity == "CRITICAL":
+            crit += 1
+        elif severity == "HIGH":
+            high += 1
+    return crit, high, "OK"
+
+
 def parse_zap(path: Path) -> tuple[int, int, str]:
     data = load_json(path)
     if not isinstance(data, dict):
@@ -139,6 +154,7 @@ def main() -> int:
         ("SAST — Bandit (Python)", *parse_bandit(reports_dir / "bandit.json")),
         ("SAST — Semgrep (OWASP/Wazuh)", *parse_semgrep(reports_dir / "semgrep.json")),
         ("SCA — Trivy Filesystem (Deps)", *parse_trivy(reports_dir / "trivy-fs.json")),
+        ("SCA — npm audit (all dependencies)", *parse_npm_audit(reports_dir / "npm-audit.json")),
         ("Container — Trivy Image (API)", *parse_trivy(reports_dir / "trivy-image-api.json")),
         ("Container — Trivy Image (Frontend)", *parse_trivy(reports_dir / "trivy-image-frontend.json")),
         ("DAST — OWASP ZAP Baseline", *parse_zap(reports_dir / "zap-report.json")),

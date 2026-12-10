@@ -67,3 +67,7 @@ En entorno de producción con dominio, Docker Compose levantará los siguientes 
 2. **api:** Backend construido desde la carpeta `./vuln-api`, con un *healthcheck* configurado que espera a que la base de datos esté lista antes de iniciar.
 3. **frontend:** Servidor Nginx que expone los puertos 80 y 443, construido desde `./frontend`. Tiene montados los volúmenes para leer los certificados de Let's Encrypt.
 4. **certbot** (Solo Opción 2): Contenedor encargado de gestionar las renovaciones futuras de SSL.
+
+## Auditoría de dependencias (SCA)
+
+La etapa 3 del workflow audita el árbol completo de dependencias con Trivy Filesystem, `pip-audit` y `npm audit`, incluyendo dependencias de desarrollo del frontend. Los reportes se publican como artefactos de CI. `pip-audit` falla ante cualquier advisory Python; el quality gate bloquea vulnerabilidades Críticas o Altas en Trivy y npm. Las dependencias Python se mantienen fijadas con hashes en `vuln-api/requirements.txt`, generado desde `vuln-api/requirements.in`.

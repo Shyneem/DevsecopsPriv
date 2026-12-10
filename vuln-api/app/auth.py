@@ -3,8 +3,8 @@ import os
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from jose import JWTError, jwt
 import bcrypt
+import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
@@ -60,7 +60,7 @@ def get_current_user(db: Session = Depends(get_db), token: str = Depends(oauth2_
         username: str = payload.get("sub")
         if username is None:
             raise creds_exc
-    except JWTError:
+    except jwt.InvalidTokenError:
         raise creds_exc
     user = db.query(User).filter(User.username == username).first()
     if user is None:

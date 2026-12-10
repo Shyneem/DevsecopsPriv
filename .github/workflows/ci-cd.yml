@@ -195,7 +195,7 @@ jobs:
             ghcr.io/aquasecurity/trivy:latest fs \
               --scanners vuln \
               --severity CRITICAL,HIGH,MEDIUM,LOW \
-              --ignore-unfixed \
+              --include-dev-deps \
               --format json \
               --output reports/trivy-fs.json \
               --exit-code 0 \
@@ -204,11 +204,13 @@ jobs:
 
       - name: SCA — Supplementary Language Audits (pip-audit & npm audit)
         run: |
-          python -m venv /tmp/audit-venv
-          /tmp/audit-venv/bin/pip install -r vuln-api/requirements.txt
-          /tmp/audit-venv/bin/pip install pip-audit
-          /tmp/audit-venv/bin/pip-audit -f json -o reports/pip-audit.json || true
-          npm --prefix frontend audit --omit=dev --json > reports/npm-audit.json || true
+          pip-audit \
+            --requirement vuln-api/requirements.txt \
+            --no-deps \
+            --disable-pip \
+            --format json \
+            --output reports/pip-audit.json
+          npm --prefix frontend audit --json --audit-level=high > reports/npm-audit.json
 
       - name: Upload SAST & SCA Reports
         if: always()

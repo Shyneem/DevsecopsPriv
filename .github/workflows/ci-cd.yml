@@ -251,8 +251,8 @@ jobs:
       - name: Build Backend & Frontend Container Images
         run: |
           mkdir -p reports
-          docker build -t vulnapp-api:${{ github.sha }} ./vuln-api
-          docker build --build-arg VITE_API_URL=/api -t vulnapp-frontend:${{ github.sha }} ./frontend
+          docker build --pull -t vulnapp-api:${{ github.sha }} ./vuln-api
+          docker build --pull --build-arg VITE_API_URL=/api -t vulnapp-frontend:${{ github.sha }} ./frontend
 
       - name: Scan Backend Container Image (Trivy — OS & Python Packages)
         run: |

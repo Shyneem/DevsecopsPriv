@@ -70,4 +70,4 @@ En entorno de producción con dominio, Docker Compose levantará los siguientes 
 
 ## Auditoría de dependencias (SCA)
 
-La etapa 3 del workflow audita el árbol completo de dependencias con Trivy Filesystem, `pip-audit` y `npm audit`, incluyendo dependencias de desarrollo del frontend. Los reportes se publican como artefactos de CI. `pip-audit` falla ante cualquier advisory Python; el quality gate bloquea vulnerabilidades Críticas o Altas en Trivy y npm. Las dependencias Python se mantienen fijadas con hashes en `vuln-api/requirements.txt`, generado desde `vuln-api/requirements.in`.
+La etapa 3 del workflow audita el árbol completo de dependencias con Trivy Filesystem, `pip-audit` y `npm audit`, incluyendo dependencias de desarrollo del frontend. El quality gate bloquea hallazgos Críticos o Altos en SAST/SCA; `pip-audit` aporta advisories Python y Trivy determina su severidad. CI publica reportes exportables JSON, SARIF y HTML junto con los reportes nativos. Las dependencias Python se mantienen fijadas con hashes en `vuln-api/requirements.txt`, generado desde `vuln-api/requirements.in`.

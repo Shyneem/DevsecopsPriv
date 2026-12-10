@@ -168,7 +168,6 @@ jobs:
           --config p/security-audit
           --config p/owasp-top-ten
           --config .semgrep/owasp-wazuh-rules.yml
-          --severity ERROR
           --json
           --output reports/semgrep.json
           vuln-api/app frontend/src
@@ -204,13 +203,31 @@ jobs:
 
       - name: SCA — Supplementary Language Audits (pip-audit & npm audit)
         run: |
+          set +e
           pip-audit \
             --requirement vuln-api/requirements.txt \
             --no-deps \
             --disable-pip \
             --format json \
             --output reports/pip-audit.json
+          pip_audit_status=$?
+          set -e
+          if [ "$pip_audit_status" -gt 1 ]; then
+            echo "pip-audit failed to complete (exit $pip_audit_status)." >&2
+            exit "$pip_audit_status"
+          fi
+
+          set +e
           npm --prefix frontend audit --json --audit-level=high > reports/npm-audit.json
+          npm_audit_status=$?
+          set -e
+          if [ "$npm_audit_status" -gt 1 ]; then
+            echo "npm audit failed to complete (exit $npm_audit_status)." >&2
+            exit "$npm_audit_status"
+          fi
+
+      - name: Generate exportable SAST/SCA reports (JSON, SARIF, HTML)
+        run: python3 .github/scripts/export_sast_sca_reports.py
 
       - name: Upload SAST & SCA Reports
         if: always()

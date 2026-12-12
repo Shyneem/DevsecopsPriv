@@ -13,6 +13,8 @@ vuln-api/.coverage
 frontend/coverage/
 frontend/node_modules/
 certbot/*
+/nginx/ssl/
+/nginx/db-certs/
 .idea/
 
 .env

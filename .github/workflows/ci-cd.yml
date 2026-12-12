@@ -156,6 +156,7 @@ jobs:
       - name: Install SAST & SCA Tools (Bandit, Semgrep, pip-audit)
         run: |
           mkdir -p reports
+          chmod 755 reports
           python -m pip install --upgrade pip bandit semgrep pip-audit
 
       - name: SAST — Bandit (Python Backend)
@@ -189,10 +190,18 @@ jobs:
 
       - name: SCA — Trivy Filesystem Dependency Audit (Direct & Transitive)
         run: |
+          sudo chown 1000:1000 reports
+          chmod 755 reports
           docker run --rm \
+            --user 1000:1000 \
+            --read-only \
+            --tmpfs /tmp:rw,noexec,nosuid,size=256m \
+            --cap-drop ALL \
+            --security-opt no-new-privileges:true \
+            -e TRIVY_CACHE_DIR=/tmp/trivy-cache \
             -v "$PWD:/workspace" \
             -w /workspace \
-            ghcr.io/aquasecurity/trivy:latest fs \
+            ghcr.io/aquasecurity/trivy:0.69.3 fs \
               --scanners vuln \
               --severity CRITICAL,HIGH,MEDIUM,LOW \
               --ignore-unfixed \
@@ -200,7 +209,7 @@ jobs:
               --output reports/trivy-fs.json \
               --exit-code 0 \
               .
-          sudo chmod -R a+rX reports
+          sudo chown "$(id -u):$(id -g)" reports
 
       - name: SCA — Supplementary Language Audits (pip-audit & npm audit)
         run: |
@@ -232,16 +241,25 @@ jobs:
       - name: Build Backend & Frontend Container Images
         run: |
           mkdir -p reports
+          sudo chown 1000:1000 reports
+          chmod 755 reports
           docker build -t vulnapp-api:${{ github.sha }} ./vuln-api
           docker build --build-arg VITE_API_URL=/api -t vulnapp-frontend:${{ github.sha }} ./frontend
 
       - name: Scan Backend Container Image (Trivy — OS & Python Packages)
         run: |
           docker run --rm \
-            -v /var/run/docker.sock:/var/run/docker.sock \
+            --user 1000:1000 \
+            --group-add "$(stat -c '%g' /var/run/docker.sock)" \
+            --read-only \
+            --tmpfs /tmp:rw,noexec,nosuid,size=256m \
+            --cap-drop ALL \
+            --security-opt no-new-privileges:true \
+            -e TRIVY_CACHE_DIR=/tmp/trivy-cache \
+            -v /var/run/docker.sock:/var/run/docker.sock:ro \
             -v "$PWD:/workspace" \
             -w /workspace \
-            ghcr.io/aquasecurity/trivy:latest image \
+            ghcr.io/aquasecurity/trivy:0.69.3 image \
               --scanners vuln \
               --severity CRITICAL,HIGH,MEDIUM,LOW \
               --ignore-unfixed \
@@ -249,15 +267,21 @@ jobs:
               --output reports/trivy-image-api.json \
               --exit-code 0 \
               "vulnapp-api:${{ github.sha }}"
-          sudo chmod -R a+rX reports
 
       - name: Scan Frontend Container Image (Trivy — OS & Nginx Packages)
         run: |
           docker run --rm \
-            -v /var/run/docker.sock:/var/run/docker.sock \
+            --user 1000:1000 \
+            --group-add "$(stat -c '%g' /var/run/docker.sock)" \
+            --read-only \
+            --tmpfs /tmp:rw,noexec,nosuid,size=256m \
+            --cap-drop ALL \
+            --security-opt no-new-privileges:true \
+            -e TRIVY_CACHE_DIR=/tmp/trivy-cache \
+            -v /var/run/docker.sock:/var/run/docker.sock:ro \
             -v "$PWD:/workspace" \
             -w /workspace \
-            ghcr.io/aquasecurity/trivy:latest image \
+            ghcr.io/aquasecurity/trivy:0.69.3 image \
               --scanners vuln \
               --severity CRITICAL,HIGH,MEDIUM,LOW \
               --ignore-unfixed \
@@ -265,7 +289,6 @@ jobs:
               --output reports/trivy-image-frontend.json \
               --exit-code 0 \
               "vulnapp-frontend:${{ github.sha }}"
-          sudo chmod -R a+rX reports
 
       - name: Upload Container Scan Reports
         if: always()
@@ -329,7 +352,7 @@ jobs:
           REMOTE_STAGING_URL: ${{ secrets.STAGING_URL }}
         run: |
           mkdir -p reports
-          chmod 777 reports
+          chmod 755 reports
           if [ -z "$REMOTE_STAGING_URL" ]; then
             chmod +x .github/scripts/setup_staging_env.sh
             .github/scripts/setup_staging_env.sh
@@ -348,12 +371,20 @@ jobs:
         env:
           REMOTE_STAGING_URL: ${{ secrets.STAGING_URL }}
         run: |
+          sudo chown 1000:1000 reports
+          chmod 755 reports
           ZAP_TARGET="${REMOTE_STAGING_URL:-https://host.docker.internal}"
           echo "[+] Running OWASP ZAP Baseline Scan against ${ZAP_TARGET}..."
           docker run --rm \
+            --user 1000:1000 \
+            --read-only \
+            --tmpfs /tmp:rw,nosuid,size=512m \
+            --tmpfs /home/zap/.ZAP:rw,noexec,nosuid,size=128m,uid=1000,gid=1000,mode=1770 \
+            --cap-drop ALL \
+            --security-opt no-new-privileges:true \
             --add-host=host.docker.internal:host-gateway \
             -v "$PWD/reports:/zap/wrk:rw" \
-            ghcr.io/zaproxy/zaproxy:stable \
+            zaproxy/zap-stable:2.17.1 \
             zap-baseline.py \
               -t "${ZAP_TARGET}" \
               -J zap-report.json \

@@ -1,7 +1,16 @@
 services:
   db-api:
-    image: timescale/timescaledb:latest-pg15
+    image: timescale/timescaledb:2.28.3-pg15
     container_name: db-api
+    user: "70:70"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+      - /var/run/postgresql:rw,noexec,nosuid,size=16m,uid=70,gid=70,mode=3770
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
     env_file:
       - .env
@@ -9,21 +18,24 @@ services:
       - postgres_api_data:/var/lib/postgresql/data
       - ./db-init:/docker-entrypoint-initdb.d:ro
       # Montamos los certificados generados (ajusta la ruta si es necesario)
-      - ${HOME}/certs_db/nginx-selfsigned.crt:/var/lib/postgresql/nginx-selfsigned.crt:ro
-      - ${HOME}/certs_db/nginx-selfsigned.key:/var/lib/postgresql/nginx-selfsigned.key:ro
+      - ${DB_CERT_DIR:-./nginx/ssl}/nginx-selfsigned.crt:/var/lib/postgresql/nginx-selfsigned.crt:ro
+      - ${DB_CERT_DIR:-./nginx/ssl}/nginx-selfsigned.key:/var/lib/postgresql/nginx-selfsigned.key:ro
     networks:
       - app-network
     # Habilitamos SSL y TimescaleDB mediante flags de configuración
-    command: 
-      - "postgres"
+    command:
+      - "sh"
       - "-c"
-      - "shared_preload_libraries=timescaledb"
-      - "-c"
-      - "ssl=on"
-      - "-c"
-      - "ssl_cert_file=/var/lib/postgresql/nginx-selfsigned.crt"
-      - "-c"
-      - "ssl_key_file=/var/lib/postgresql/nginx-selfsigned.key"
+      - |
+        cp /var/lib/postgresql/nginx-selfsigned.crt /tmp/db.crt
+        cp /var/lib/postgresql/nginx-selfsigned.key /tmp/db.key
+        chmod 644 /tmp/db.crt
+        chmod 600 /tmp/db.key
+        exec /usr/local/bin/docker-entrypoint.sh postgres \
+          -c shared_preload_libraries=timescaledb \
+          -c ssl=on \
+          -c ssl_cert_file=/tmp/db.crt \
+          -c ssl_key_file=/tmp/db.key
     healthcheck:
       # Nota: pg_isready funciona por defecto aunque SSL esté activo
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
@@ -34,6 +46,13 @@ services:
   api:  
     build: ./vuln-api
     container_name: api
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m,uid=10001,gid=10001,mode=1770
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     environment:
       # Añadimos ?sslmode=require al final de la URL
       DATABASE_URL: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db-api:5432/${POSTGRES_DB}?sslmode=require"
@@ -46,7 +65,7 @@ services:
     env_file:
       - .env
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/docs"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/docs')"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -60,8 +79,15 @@ services:
     env_file:
       - .env
     ports:
-      - "80:80"
-      - "443:443"
+      - "80:8080"
+      - "443:8443"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m,uid=101,gid=101,mode=1770
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     volumes:
       - ./nginx/ssl:/etc/nginx/ssl:ro
     depends_on:

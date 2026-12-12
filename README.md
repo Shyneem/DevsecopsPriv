@@ -56,8 +56,8 @@ Esta es la opción recomendada para producción real expuesta a internet.
 * **Qué necesitas:** El script te pedirá ingresar tu dominio (ej. `midominio.cl`) y un correo electrónico para los avisos de expiración de Let's Encrypt.
 * **Qué hace:** 1.  Copia la configuración desde `docker-compose.domain.yml` y `nginx.domain.conf`.
 2.  Solicita un certificado SSL oficial utilizando un contenedor temporal de Certbot en modo "standalone".
-3.  Levanta la infraestructura (`db-api`, `api`, `frontend` y un contenedor permanente de `certbot`).
-* **Renovación Automática:** Si la obtención del certificado es exitosa, el script instala automáticamente un Cronjob en el sistema anfitrión (`# VULN_APP_CERTBOT_RENEWAL`) que ejecutará diariamente a las 03:00 AM el comando de renovación de Certbot y recargará el servidor Nginx para aplicar los cambios.
+3.  Levanta la infraestructura (`db-api`, `api` y `frontend`). Certbot se ejecuta en contenedores temporales para emitir y renovar certificados.
+* **Renovación Automática:** Si la obtención del certificado es exitosa, el script instala automáticamente un Cronjob en el sistema anfitrión (`# VULN_APP_CERTBOT_RENEWAL`) que ejecutará diariamente a las 03:00 AM el script `prod_config/renew_certificates.sh`. El frontend se detiene brevemente para liberar el puerto HTTP durante la validación standalone.
 
 ## Arquitectura de Servicios
 
@@ -66,4 +66,10 @@ En entorno de producción con dominio, Docker Compose levantará los siguientes 
 1. **db-api:** Base de datos PostgreSQL 15 con un volumen persistente `postgres_api_data`.
 2. **api:** Backend construido desde la carpeta `./vuln-api`, con un *healthcheck* configurado que espera a que la base de datos esté lista antes de iniciar.
 3. **frontend:** Servidor Nginx que expone los puertos 80 y 443, construido desde `./frontend`. Tiene montados los volúmenes para leer los certificados de Let's Encrypt.
-4. **certbot** (Solo Opción 2): Contenedor encargado de gestionar las renovaciones futuras de SSL.
+4. **certbot** (Solo Opción 2): Imagen de ejecución temporal para gestionar certificados SSL.
+
+## Endurecimiento de contenedores
+
+Las imágenes de API, frontend y Jenkins usan builds multi-stage, tags de versión fijados y usuarios sin privilegios. Los servicios Compose se ejecutan sin root, con el sistema de archivos raíz en solo lectura y únicamente los volúmenes o `tmpfs` necesarios para persistencia y archivos temporales. Nginx escucha en los puertos internos 8080/8443, publicados como 80/443 en el host.
+
+En Linux, Jenkins necesita que `DOCKER_GID` coincida con el grupo propietario de `/var/run/docker.sock` para que su usuario no-root pueda ejecutar los pasos Docker del pipeline; se puede obtener con `stat -c '%g' /var/run/docker.sock`. El acceso a ese socket otorga control sobre el daemon Docker del host, por lo que Jenkins debe limitarse a administradores de confianza.

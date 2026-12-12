@@ -2,7 +2,7 @@
 BUILD_ID=$1
 NETWORK="vuln-app-wazuh_app-network"
 TARGET_API="http://api:8000/openapi.json"
-TARGET_FRONTEND="http://frontend:80"
+TARGET_FRONTEND="http://frontend:8080"
 
 echo "--- Iniciando Escaneo Profundo DAST (Build $BUILD_ID) ---"
 
@@ -44,10 +44,15 @@ fi
 
 echo "--- Fase 1: Escaneando Backend (API) ---"
 docker run --rm \
-    --user root \
-    --network=$NETWORK \
+    --user 1000:1000 \
+    --read-only \
+    --tmpfs /tmp:rw,nosuid,size=512m,uid=1000,gid=1000,mode=1770 \
+    --tmpfs /home/zap/.ZAP:rw,noexec,nosuid,size=128m,uid=1000,gid=1000,mode=1770 \
+    --cap-drop ALL \
+    --security-opt no-new-privileges:true \
+    --network="$NETWORK" \
     -v "$(pwd)/reports:/zap/wrk:rw" \
-    ghcr.io/zaproxy/zaproxy:stable \
+    zaproxy/zap-stable:2.17.1 \
     zap-api-scan.py \
     -t "$TARGET_API" \
     -f openapi \
@@ -57,10 +62,15 @@ docker run --rm \
 
 echo "--- Fase 2: Escaneando Frontend (Baseline Spider) ---"
 docker run --rm \
-    --user root \
-    --network=$NETWORK \
+    --user 1000:1000 \
+    --read-only \
+    --tmpfs /tmp:rw,nosuid,size=512m,uid=1000,gid=1000,mode=1770 \
+    --tmpfs /home/zap/.ZAP:rw,noexec,nosuid,size=128m,uid=1000,gid=1000,mode=1770 \
+    --cap-drop ALL \
+    --security-opt no-new-privileges:true \
+    --network="$NETWORK" \
     -v "$(pwd)/reports:/zap/wrk:rw" \
-    ghcr.io/zaproxy/zaproxy:stable \
+    zaproxy/zap-stable:2.17.1 \
     zap-baseline.py \
     -t "$TARGET_FRONTEND" \
     -r "zap_frontend_report_${BUILD_ID}.html" \

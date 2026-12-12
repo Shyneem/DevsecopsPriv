@@ -1,38 +1,15 @@
-FROM jenkins/jenkins:lts
+FROM docker:27.5.1-cli AS docker-client
+
+FROM jenkins/jenkins:2.580.3-lts-jdk21 AS runtime
 
 USER root
+RUN apt-get update \
+    && apt-get install --no-install-recommends -y ca-certificates python3 python3-pip \
+    && rm -rf /var/lib/apt/lists/*
 
-# Instalar dependencias básicas
-RUN apt-get update && \
-    apt-get install -y \
-    ca-certificates \
-    curl \
-    gnupg \
-    lsb-release \
-    python3 \
-    python3-pip
+COPY --from=docker-client /usr/local/bin/docker /usr/local/bin/docker
 
-# Instalar Docker CLI usando el script oficial (método más confiable)
-RUN curl -fsSL https://get.docker.com -o get-docker.sh && \
-    sh get-docker.sh --dry-run && \
-    sh get-docker.sh && \
-    rm get-docker.sh
-
-# Alternativa: Instalar solo el binario de Docker CLI
-# RUN curl -fsSL https://download.docker.com/linux/static/stable/x86_64/docker-24.0.7.tgz | \
-#     tar xzvf - --strip 1 -C /usr/local/bin docker/docker && \
-#     chmod +x /usr/local/bin/docker
-
-# Dar permisos al usuario jenkins para usar Docker
-RUN usermod -aG docker jenkins
-
-# Limpiar
-RUN apt-get clean && \
-    rm -rf /var/lib/apt/lists/*
-
-USER jenkins
-
-# Pre-instalar plugins esenciales
+USER 1000:1000
 RUN jenkins-plugin-cli --plugins \
     git \
     workflow-aggregator \
@@ -41,5 +18,4 @@ RUN jenkins-plugin-cli --plugins \
     htmlpublisher \
     pipeline-stage-view
 
-# Exponer puertos
 EXPOSE 8080 50000

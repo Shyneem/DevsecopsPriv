@@ -1,7 +1,16 @@
 services:
   db-sonar:
-    image: postgres:15
+    image: postgres:15.20-bookworm
     container_name: db-sonar
+    user: "999:999"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+      - /var/run/postgresql:rw,noexec,nosuid,size=16m,uid=999,gid=999,mode=3770
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     environment:
       - POSTGRES_USER=sonar
       - POSTGRES_PASSWORD=sonar
@@ -12,8 +21,17 @@ services:
       - sonar-network
 
   sonarqube:
-    image: sonarqube:9.9-community
+    image: sonarqube:9.9.8-community
     container_name: sonarqube
+    user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,size=256m,uid=1000,gid=1000,mode=1770
+      - /opt/sonarqube/temp:rw,nosuid,size=256m,uid=1000,gid=1000,mode=1770
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       - db-sonar
     environment:

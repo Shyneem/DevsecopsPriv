@@ -47,7 +47,7 @@ docker run --rm \
     --user 1000:1000 \
     --read-only \
     --tmpfs /tmp:rw,nosuid,size=512m,uid=1000,gid=1000,mode=1770 \
-    --tmpfs /home/zap/.ZAP:rw,noexec,nosuid,size=128m,uid=1000,gid=1000,mode=1770 \
+    --tmpfs /home/zap:rw,noexec,nosuid,size=128m,uid=1000,gid=1000,mode=1770 \
     --cap-drop ALL \
     --security-opt no-new-privileges:true \
     --network="$NETWORK" \
@@ -65,7 +65,7 @@ docker run --rm \
     --user 1000:1000 \
     --read-only \
     --tmpfs /tmp:rw,nosuid,size=512m,uid=1000,gid=1000,mode=1770 \
-    --tmpfs /home/zap/.ZAP:rw,noexec,nosuid,size=128m,uid=1000,gid=1000,mode=1770 \
+    --tmpfs /home/zap:rw,noexec,nosuid,size=128m,uid=1000,gid=1000,mode=1770 \
     --cap-drop ALL \
     --security-opt no-new-privileges:true \
     --network="$NETWORK" \

@@ -6,7 +6,7 @@ services:
     read_only: true
     tmpfs:
       - /tmp:rw,nosuid,size=512m,uid=1000,gid=1000,mode=1770
-      - /home/zap/.ZAP:rw,noexec,nosuid,size=128m,uid=1000,gid=1000,mode=1770
+      - /home/zap:rw,noexec,nosuid,size=128m,uid=1000,gid=1000,mode=1770
     cap_drop:
       - ALL
     security_opt:

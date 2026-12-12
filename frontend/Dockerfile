@@ -1,26 +1,23 @@
-FROM node:24-alpine AS build
-WORKDIR /app
-
-COPY package*.json ./
+FROM node:24.24.0-alpine3.25 AS build
+USER node
+WORKDIR /home/node
+COPY --chown=node:node package*.json ./
 RUN npm ci --ignore-scripts
 
-# Copiamos el código fuente
-COPY . .
+COPY --chown=node:node . .
 
-# Definimos que esperamos una variable llamada VITE_API_URL
 ARG VITE_API_URL
 ARG VITE_BASE=/
 ENV VITE_BASE=$VITE_BASE
-# La convertimos en variable de entorno para que Vite la vea durante el build
 ENV VITE_API_URL=$VITE_API_URL
 
 RUN npm run build
-# ------------------------------
 
-FROM nginx:alpine
+FROM nginxinc/nginx-unprivileged:1.31.7-alpine3.24 AS runtime
+USER root
 RUN apk upgrade --no-cache
+USER 101:101
 COPY nginx.conf /etc/nginx/conf.d/default.conf
-RUN rm -rf /usr/share/nginx/html/*
-COPY --from=build /app/dist /usr/share/nginx/html
+COPY --from=build --chown=0:0 /home/node/dist /usr/share/nginx/html
 
-EXPOSE 80
+EXPOSE 8080 8443

@@ -29,12 +29,19 @@ pipeline {
                 script {
                     sh '''
                         cat << 'EOF' > frontend/Dockerfile.test
-FROM node:24-alpine
-WORKDIR /app
-COPY package*.json ./
+FROM node:24.24.0-alpine3.25 AS test
+WORKDIR /home/node
+COPY --chown=node:node package*.json ./
+USER node
 RUN npm ci
-COPY . .
+COPY --chown=node:node . .
 RUN npm run test:coverage
+
+FROM node:24.24.0-alpine3.25 AS coverage
+USER node
+WORKDIR /home/node
+COPY --from=test --chown=node:node /home/node/coverage ./coverage
+CMD ["node", "-e", "process.exit(0)"]
 EOF
 
                         docker build -t frontend-test-img -f frontend/Dockerfile.test frontend/
@@ -63,7 +70,7 @@ EOF
             steps {
                 script {
                     withSonarQubeEnv('sonarqube') {
-                        docker.image('sonarsource/sonar-scanner-cli').inside("--network=sonarqube_sonar-network --user=root") {
+                        docker.image('sonarsource/sonar-scanner-cli:12.5.0.4351_8.5.0').inside("--network=sonarqube_sonar-network --user=1000:1000 --read-only --tmpfs /tmp:rw,nosuid,size=256m --env SONAR_USER_HOME=/tmp/sonar --cap-drop=ALL --security-opt=no-new-privileges") {
                             // Quitamos $SONAR_HOST_URL y forzamos la comunicación por red interna
                             sh '''
                             sonar-scanner \
@@ -89,7 +96,7 @@ EOF
         stage('DAST: OWASP ZAP Dynamic Scan'){
             steps {
                 script {
-                    sh 'mkdir -p reports && chmod 777 reports'
+                    sh 'mkdir -p reports'
                     sh 'chmod +x dev-tools/jenkins/scripts/run_zap.sh'
                     sh "./dev-tools/jenkins/scripts/run_zap.sh ${env.BUILD_NUMBER}"
                 }

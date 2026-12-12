@@ -2,20 +2,32 @@
 set -euo pipefail
 
 echo "[+] Preparing ephemeral Staging TLS certificates..."
-mkdir -p ./nginx/ssl "$HOME/certs_db"
+DB_CERT_DEST="./nginx/db-certs"
+export DB_CERT_DIR="$DB_CERT_DEST"
+mkdir -p ./nginx/ssl "$DB_CERT_DEST"
+
+run_privileged() {
+  if [ "$(id -u)" -eq 0 ]; then
+    "$@"
+  else
+    sudo "$@"
+  fi
+}
 
 openssl req -x509 -nodes -days 30 -newkey rsa:2048 \
   -keyout ./nginx/ssl/nginx-selfsigned.key \
   -out ./nginx/ssl/nginx-selfsigned.crt \
   -subj "/C=CL/ST=RM/L=Santiago/O=VulnApp-Staging/CN=localhost" 2>/dev/null
 
-cp ./nginx/ssl/nginx-selfsigned.crt "$HOME/certs_db/nginx-selfsigned.crt"
-cp ./nginx/ssl/nginx-selfsigned.key "$HOME/certs_db/nginx-selfsigned.key"
+cp ./nginx/ssl/nginx-selfsigned.crt "$DB_CERT_DEST/"
+cp ./nginx/ssl/nginx-selfsigned.key "$DB_CERT_DEST/"
 
-sudo chown 70:70 "$HOME/certs_db/nginx-selfsigned.key" "$HOME/certs_db/nginx-selfsigned.crt" 2>/dev/null || \
-  docker run --rm -v "$HOME/certs_db:/certs" alpine chown -R 70:70 /certs
-sudo chmod 600 "$HOME/certs_db/nginx-selfsigned.key" 2>/dev/null || \
-  docker run --rm -v "$HOME/certs_db:/certs" alpine chmod 600 /certs/nginx-selfsigned.key
+run_privileged chgrp 101 ./nginx/ssl/nginx-selfsigned.key
+chmod 640 ./nginx/ssl/nginx-selfsigned.key
+chmod 644 ./nginx/ssl/nginx-selfsigned.crt
+run_privileged chown 70:70 "$DB_CERT_DEST/nginx-selfsigned.key" "$DB_CERT_DEST/nginx-selfsigned.crt"
+run_privileged chmod 600 "$DB_CERT_DEST/nginx-selfsigned.key"
+run_privileged chmod 644 "$DB_CERT_DEST/nginx-selfsigned.crt"
 
 echo "[+] Generating ephemeral Staging .env from runtime secrets (no hardcoded credentials)..."
 EPHEMERAL_DB_PASS="$(openssl rand -hex 16)"

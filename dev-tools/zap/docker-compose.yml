@@ -1,11 +1,20 @@
 services:
   zap:
-    image: zaproxy/zap-weekly
+    image: zaproxy/zap-stable:2.17.1
     container_name: zap
+    user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,size=512m,uid=1000,gid=1000,mode=1770
+      - /home/zap:rw,noexec,nosuid,size=128m,uid=1000,gid=1000,mode=1770
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
-      - /home/fabian/vuln-app-wazuh/dev-tools/reports:/zap/wrk
+      - zap_reports:/zap/wrk
     command: >
       sh -c "echo 'Iniciando escaneo ZAP...';
       zap-baseline.py -t http://host.docker.internal:8000
@@ -19,3 +28,6 @@ services:
 networks:
   zap-network:
     driver: bridge
+
+volumes:
+  zap_reports:

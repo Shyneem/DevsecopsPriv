@@ -5,9 +5,17 @@
 # ==========================================
 PROJECT_DIR=$(pwd)
 CRON_MARKER="# VULN_APP_CERTBOT_RENEWAL"
-DB_CERT_DEST="$HOME/certs_db"
-# El comando entra a la carpeta del proyecto, intenta renovar, y si tiene éxito, recarga Nginx
-CRON_CMD="0 3 * * * cd \"$PROJECT_DIR\" && docker compose run --rm certbot renew --quiet && docker exec frontend nginx -s reload"
+DB_CERT_DEST="./nginx/db-certs"
+export DB_CERT_DIR="$DB_CERT_DEST"
+CRON_CMD="0 3 * * * cd \"$PROJECT_DIR\" && bash ./prod_config/renew_certificates.sh"
+
+run_privileged() {
+    if [ "$(id -u)" -eq 0 ]; then
+        "$@"
+    else
+        sudo "$@"
+    fi
+}
 
 echo "================================================="
 echo "   Selector de Entorno: Autofirmado vs Let's Encrypt"
@@ -33,16 +41,20 @@ if [ "$OPCION" == "1" ]; then
         -out ./nginx/ssl/nginx-selfsigned.crt \
         -subj "/C=CL/ST=RM/L=Santiago/O=Desarrollo/CN=localhost" 2>/dev/null
 
+    run_privileged chgrp 101 ./nginx/ssl/nginx-selfsigned.key || exit 1
+    chmod 640 ./nginx/ssl/nginx-selfsigned.key
+    chmod 644 ./nginx/ssl/nginx-selfsigned.crt
+
     # --- NUEVA LÓGICA: PERMISOS SEGUROS PARA DB (INICIO) ---
     echo "[+] Configurando permisos seguros para Base de Datos..."
     mkdir -p "$DB_CERT_DEST"
     cp ./nginx/ssl/nginx-selfsigned.crt "$DB_CERT_DEST/"
     cp ./nginx/ssl/nginx-selfsigned.key "$DB_CERT_DEST/"
     
-    # Aplicar dueño postgres (UID 70 en TimescaleDB / 999 en Debian) y permisos restrictivos 600
-    sudo chown 70:70 "$DB_CERT_DEST/nginx-selfsigned.key" "$DB_CERT_DEST/nginx-selfsigned.crt" 2>/dev/null || docker run --rm -v "$DB_CERT_DEST:/certs" alpine chown -R 70:70 /certs
-    sudo chmod 600 "$DB_CERT_DEST/nginx-selfsigned.key" 2>/dev/null || docker run --rm -v "$DB_CERT_DEST:/certs" alpine chmod 600 /certs/nginx-selfsigned.key
-    echo "[+] Certificados replicados en $DB_CERT_DEST con permisos 600."
+    run_privileged chown 70:70 "$DB_CERT_DEST/nginx-selfsigned.key" "$DB_CERT_DEST/nginx-selfsigned.crt" || exit 1
+    run_privileged chmod 600 "$DB_CERT_DEST/nginx-selfsigned.key" || exit 1
+    run_privileged chmod 644 "$DB_CERT_DEST/nginx-selfsigned.crt" || exit 1
+    echo "[+] Certificados de base de datos configurados con permisos restrictivos."
     # --- NUEVA LÓGICA: PERMISOS SEGUROS PARA DB (FIN) ---
 
     # --- LÓGICA DE CRON: ELIMINACIÓN SEGURA ---
@@ -69,11 +81,23 @@ elif [ "$OPCION" == "2" ]; then
 
     sed -i "s/{{DOMAIN}}/$DOMINIO/g" frontend/nginx.conf
 
+    mkdir -p ./certbot/conf ./certbot/www ./certbot/lib ./certbot/log
+    run_privileged chown -R 101:101 ./certbot || exit 1
+
     echo "[+] Solicitando certificado oficial a Let's Encrypt para $DOMINIO..."
     
-    if docker run --rm -p 80:80 \
+    if docker run --rm \
+        --user 101:101 \
+        --read-only \
+        --tmpfs /tmp:rw,noexec,nosuid,size=64m,uid=101,gid=101,mode=1770 \
+        --cap-drop ALL \
+        --security-opt no-new-privileges:true \
+        -e HOME=/tmp \
+        -p 80:8080 \
         -v "$(pwd)/certbot/conf:/etc/letsencrypt" \
-        certbot/certbot certonly --standalone \
+        -v "$(pwd)/certbot/lib:/var/lib/letsencrypt" \
+        -v "$(pwd)/certbot/log:/var/log/letsencrypt" \
+        certbot/certbot:v5.11.0 certonly --standalone --http-01-port 8080 \
         -d "$DOMINIO" \
         --non-interactive \
         --agree-tos \

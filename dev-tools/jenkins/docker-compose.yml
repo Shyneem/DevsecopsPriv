@@ -1,15 +1,24 @@
 services:
   jenkins:
-    build: /home/fabian/vuln-app-wazuh/dev-tools/jenkins
+    build:
+      context: .
     container_name: jenkins
-    user: root
+    user: "1000:1000"
+    group_add:
+      - "${DOCKER_GID:-998}"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,size=256m,uid=1000,gid=1000,mode=1770
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "8080:8080"
       - "50000:50000"
     volumes:
       - jenkins_data:/var/jenkins_home
       - /var/run/docker.sock:/var/run/docker.sock
-      - /home/fabian/vuln-app-wazuh/dev-tools/reports:/reports 
     environment:
       - DOCKER_HOST=unix:///var/run/docker.sock
       - JAVA_OPTS=-Xmx4096m -Xms1024m -XX:+UseG1GC -XX:+ExplicitGCInvokesConcurrent -XX:+ParallelRefProcEnabled -XX:+UseStringDeduplication

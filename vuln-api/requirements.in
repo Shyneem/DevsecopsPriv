@@ -3,7 +3,7 @@ uvicorn
 coverage
 sqlalchemy
 psycopg2-binary
-python-jose[cryptography]
+PyJWT[crypto]
 passlib[bcrypt]
 python-multipart
 python-dotenv

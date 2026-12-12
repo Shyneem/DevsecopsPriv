@@ -2,7 +2,7 @@
 """Stage 7: Unified Security Quality Gate Evaluator (PEP 2 Section 3.2.3).
 
 Terminates with exit code 1 if ANY of the following conditions occur:
-  1. >= 1 Critical or High vulnerability in SAST (Bandit, Semgrep), SCA (Trivy FS, pip-audit), or Container Image Scan (Trivy Image).
+  1. >= 1 Critical or High vulnerability in SAST (Bandit, Semgrep), SCA (Trivy FS, npm audit), or Container Image Scan (Trivy Image).
   2. >= 1 Critical/High confirmed security finding in DAST (OWASP ZAP riskcode >= 3 or failed runtime auth/5xx check).
   3. Unit test coverage failure (below minimum baseline threshold).
 """
@@ -72,10 +72,23 @@ def parse_semgrep(path: Path) -> tuple[int, int, str]:
     for item in results:
         extra = item.get("extra", {})
         sev = str(extra.get("severity", "")).upper()
-        sec_sev = str((extra.get("metadata") or {}).get("security-severity", "")).upper()
-        if sev == "CRITICAL" or sec_sev == "CRITICAL":
+        security_severity = (extra.get("metadata") or {}).get("security-severity")
+        try:
+            score = float(security_severity)
+        except (TypeError, ValueError):
+            score = None
+        security_severity_label = str(security_severity).upper()
+        if (
+            (score is not None and score >= 9.0)
+            or sev == "CRITICAL"
+            or security_severity_label == "CRITICAL"
+        ):
             crit += 1
-        elif sev in ("ERROR", "HIGH") or sec_sev == "HIGH":
+        elif (
+            (score is not None and score >= 7.0)
+            or sev in ("ERROR", "HIGH")
+            or security_severity_label == "HIGH"
+        ):
             high += 1
     return crit, high, "OK"
 
@@ -99,6 +112,21 @@ def parse_trivy(path: Path) -> tuple[int, int, str]:
                 crit += 1
             elif sev == "HIGH":
                 high += 1
+    return crit, high, "OK"
+
+
+def parse_npm_audit(path: Path) -> tuple[int, int, str]:
+    data = load_json(path)
+    if not isinstance(data, dict) or not isinstance(data.get("vulnerabilities"), dict):
+        return 0, 0, "MISSING"
+    crit = 0
+    high = 0
+    for vuln in data["vulnerabilities"].values():
+        severity = str(vuln.get("severity", "")).upper()
+        if severity == "CRITICAL":
+            crit += 1
+        elif severity == "HIGH":
+            high += 1
     return crit, high, "OK"
 
 
@@ -139,6 +167,7 @@ def main() -> int:
         ("SAST — Bandit (Python)", *parse_bandit(reports_dir / "bandit.json")),
         ("SAST — Semgrep (OWASP/Wazuh)", *parse_semgrep(reports_dir / "semgrep.json")),
         ("SCA — Trivy Filesystem (Deps)", *parse_trivy(reports_dir / "trivy-fs.json")),
+        ("SCA — npm audit (all dependencies)", *parse_npm_audit(reports_dir / "npm-audit.json")),
         ("Container — Trivy Image (API)", *parse_trivy(reports_dir / "trivy-image-api.json")),
         ("Container — Trivy Image (Frontend)", *parse_trivy(reports_dir / "trivy-image-frontend.json")),
         ("DAST — OWASP ZAP Baseline", *parse_zap(reports_dir / "zap-report.json")),

@@ -189,14 +189,17 @@ jobs:
 
       - name: SCA — Trivy Filesystem Dependency Audit (Direct & Transitive)
         run: |
-          sudo chown 1000:1000 reports
+          mkdir -p "$RUNNER_TEMP/trivy-cache" "$RUNNER_TEMP/trivy-tmp"
           docker run --rm \
-            --user 1000:1000 \
+            --user "$(id -u):$(id -g)" \
             --read-only \
             --tmpfs /tmp:rw,noexec,nosuid,size=256m \
             --cap-drop ALL \
             --security-opt no-new-privileges:true \
-            -e TRIVY_CACHE_DIR=/tmp/trivy-cache \
+            -e TRIVY_CACHE_DIR=/trivy-cache \
+            -e TMPDIR=/trivy-tmp \
+            -v "$RUNNER_TEMP/trivy-cache:/trivy-cache:rw" \
+            -v "$RUNNER_TEMP/trivy-tmp:/trivy-tmp:rw" \
             -v "$PWD:/workspace" \
             -w /workspace \
             ghcr.io/aquasecurity/trivy:0.69.3 fs \
@@ -207,7 +210,6 @@ jobs:
               --output reports/trivy-fs.json \
               --exit-code 0 \
               .
-          sudo chown "$(id -u):$(id -g)" reports
 
       - name: SCA — Supplementary Language Audits (pip-audit & npm audit)
         run: |
@@ -259,20 +261,23 @@ jobs:
       - name: Build Backend & Frontend Container Images
         run: |
           mkdir -p reports
-          sudo chown 1000:1000 reports
+          mkdir -p "$RUNNER_TEMP/trivy-cache" "$RUNNER_TEMP/trivy-tmp"
           docker build -t vulnapp-api:${{ github.sha }} ./vuln-api
           docker build --build-arg VITE_API_URL=/api -t vulnapp-frontend:${{ github.sha }} ./frontend
 
       - name: Scan Backend Container Image (Trivy — OS & Python Packages)
         run: |
           docker run --rm \
-            --user 1000:1000 \
+            --user "$(id -u):$(id -g)" \
             --group-add "$(stat -c '%g' /var/run/docker.sock)" \
             --read-only \
             --tmpfs /tmp:rw,noexec,nosuid,size=256m \
             --cap-drop ALL \
             --security-opt no-new-privileges:true \
-            -e TRIVY_CACHE_DIR=/tmp/trivy-cache \
+            -e TRIVY_CACHE_DIR=/trivy-cache \
+            -e TMPDIR=/trivy-tmp \
+            -v "$RUNNER_TEMP/trivy-cache:/trivy-cache:rw" \
+            -v "$RUNNER_TEMP/trivy-tmp:/trivy-tmp:rw" \
             -v /var/run/docker.sock:/var/run/docker.sock:ro \
             -v "$PWD:/workspace" \
             -w /workspace \
@@ -288,13 +293,16 @@ jobs:
       - name: Scan Frontend Container Image (Trivy — OS & Nginx Packages)
         run: |
           docker run --rm \
-            --user 1000:1000 \
+            --user "$(id -u):$(id -g)" \
             --group-add "$(stat -c '%g' /var/run/docker.sock)" \
             --read-only \
             --tmpfs /tmp:rw,noexec,nosuid,size=256m \
             --cap-drop ALL \
             --security-opt no-new-privileges:true \
-            -e TRIVY_CACHE_DIR=/tmp/trivy-cache \
+            -e TRIVY_CACHE_DIR=/trivy-cache \
+            -e TMPDIR=/trivy-tmp \
+            -v "$RUNNER_TEMP/trivy-cache:/trivy-cache:rw" \
+            -v "$RUNNER_TEMP/trivy-tmp:/trivy-tmp:rw" \
             -v /var/run/docker.sock:/var/run/docker.sock:ro \
             -v "$PWD:/workspace" \
             -w /workspace \

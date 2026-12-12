@@ -191,7 +191,6 @@ jobs:
       - name: SCA — Trivy Filesystem Dependency Audit (Direct & Transitive)
         run: |
           sudo chown 1000:1000 reports
-          chmod 755 reports
           docker run --rm \
             --user 1000:1000 \
             --read-only \
@@ -242,7 +241,6 @@ jobs:
         run: |
           mkdir -p reports
           sudo chown 1000:1000 reports
-          chmod 755 reports
           docker build -t vulnapp-api:${{ github.sha }} ./vuln-api
           docker build --build-arg VITE_API_URL=/api -t vulnapp-frontend:${{ github.sha }} ./frontend
 
@@ -372,7 +370,6 @@ jobs:
           REMOTE_STAGING_URL: ${{ secrets.STAGING_URL }}
         run: |
           sudo chown 1000:1000 reports
-          chmod 755 reports
           ZAP_TARGET="${REMOTE_STAGING_URL:-https://host.docker.internal}"
           echo "[+] Running OWASP ZAP Baseline Scan against ${ZAP_TARGET}..."
           docker run --rm \

@@ -51,6 +51,7 @@ def main() -> int:
         val = headers.get(h)
         present_headers[h] = val
         if not val:
+            critical_failures.append(f"Missing recommended HTTP security header: {h}")
             header_warnings.append(f"Missing recommended HTTP security header: {h}")
     checks.append({
         "check": "http_security_headers",

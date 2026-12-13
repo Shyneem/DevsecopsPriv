@@ -1,4 +1,4 @@
-FROM python:3.12.13-slim-bookworm AS dependencies
+FROM python:3.12.13-slim-trixie AS dependencies
 
 ENV HOME=/home/builder
 WORKDIR /build
@@ -10,7 +10,7 @@ COPY --chown=10001:10001 requirements.txt .
 USER 10001:10001
 RUN python -m pip install --no-cache-dir --prefix=/install --only-binary=:all: --require-hashes -r requirements.txt
 
-FROM python:3.12.13-slim-bookworm AS runtime
+FROM python:3.12.13-slim-trixie AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1

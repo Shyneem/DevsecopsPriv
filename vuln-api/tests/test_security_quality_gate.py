@@ -73,9 +73,17 @@ def test_parse_semgrep_uses_cvss_security_severity(tmp_path):
             "trivy-fs.json",
             {"Results": [{"Vulnerabilities": [{"Severity": "CRITICAL", "VulnerabilityID": "CVE-1"}]}]},
         ),
+        (
+            "trivy-image-api.json",
+            {"Results": [{"Vulnerabilities": [{"Severity": "CRITICAL", "VulnerabilityID": "CVE-2"}]}]},
+        ),
+        (
+            "trivy-image-frontend.json",
+            {"Results": [{"Vulnerabilities": [{"Severity": "HIGH", "VulnerabilityID": "CVE-3"}]}]},
+        ),
     ],
 )
-def test_quality_gate_blocks_high_or_critical_sast_sca(tmp_path, monkeypatch, report_name, finding):
+def test_quality_gate_blocks_high_or_critical_findings(tmp_path, monkeypatch, report_name, finding):
     reports = tmp_path / "reports"
     reports.mkdir()
     monkeypatch.setenv("REPORTS_DIR", str(reports))
@@ -149,3 +157,52 @@ def test_exporter_writes_json_sarif_and_escaped_html(tmp_path):
     assert len(sarif_report["runs"]) == 5
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html_report
     assert "<script>alert(1)</script>" not in html_report
+
+
+def test_exporter_writes_container_image_scan_reports(tmp_path, monkeypatch):
+    (tmp_path / "trivy-image-api.json").write_text(
+        json.dumps(
+            {
+                "Results": [
+                    {
+                        "Vulnerabilities": [
+                            {
+                                "VulnerabilityID": "CVE-1",
+                                "PkgName": "openssl",
+                                "InstalledVersion": "1.0",
+                                "FixedVersion": "1.1",
+                                "Severity": "CRITICAL",
+                                "Title": "OpenSSL vulnerability",
+                            },
+                            {
+                                "VulnerabilityID": "CVE-2",
+                                "PkgName": "python-package",
+                                "InstalledVersion": "2.0",
+                                "Severity": "HIGH",
+                                "Title": "Python package vulnerability",
+                            },
+                        ]
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    (tmp_path / "trivy-image-frontend.json").write_text(
+        json.dumps({"Results": []}),
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(EXPORTER.sys, "argv", ["export_sast_sca_reports.py", "--image-scan-only", str(tmp_path)])
+    assert EXPORTER.main() == 0
+
+    json_report = json.loads((tmp_path / "image-scan-report.json").read_text(encoding="utf-8"))
+    sarif_report = json.loads((tmp_path / "image-scan-report.sarif").read_text(encoding="utf-8"))
+    html_report = (tmp_path / "image-scan-report.html").read_text(encoding="utf-8")
+    assert json_report["summary"]["CRITICAL"] == 1
+    assert json_report["summary"]["HIGH"] == 1
+    assert all(finding["category"] == "Container Image" for finding in json_report["findings"])
+    assert len(sarif_report["runs"]) == 1
+    assert len(sarif_report["runs"][0]["results"]) == 2
+    assert "CVE-1" in html_report
+    assert "fixed in 1.1" in html_report

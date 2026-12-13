@@ -2,13 +2,18 @@ services:
   db-api:
     image: timescale/timescaledb:2.28.3-pg15
     container_name: db-api
-    user: "70:70"
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m
       - /var/run/postgresql:rw,noexec,nosuid,size=16m,uid=70,gid=70,mode=3770
     cap_drop:
       - ALL
+    cap_add:
+      - CHOWN
+      - FOWNER
+      - SETUID
+      - SETGID
+      - DAC_OVERRIDE
     security_opt:
       - no-new-privileges:true
     restart: unless-stopped
@@ -17,33 +22,19 @@ services:
     volumes:
       - postgres_api_data:/var/lib/postgresql/data
       - ./db-init:/docker-entrypoint-initdb.d:ro
-      # Montamos los certificados generados (ajusta la ruta si es necesario)
-      - ${DB_CERT_DIR:-./nginx/ssl}/nginx-selfsigned.crt:/var/lib/postgresql/nginx-selfsigned.crt:ro
-      - ${DB_CERT_DIR:-./nginx/ssl}/nginx-selfsigned.key:/var/lib/postgresql/nginx-selfsigned.key:ro
     networks:
       - app-network
-    # Habilitamos SSL y TimescaleDB mediante flags de configuración
     command:
-      - "sh"
+      - "postgres"
       - "-c"
-      - |
-        cp /var/lib/postgresql/nginx-selfsigned.crt /tmp/db.crt
-        cp /var/lib/postgresql/nginx-selfsigned.key /tmp/db.key
-        chmod 644 /tmp/db.crt
-        chmod 600 /tmp/db.key
-        exec /usr/local/bin/docker-entrypoint.sh postgres \
-          -c shared_preload_libraries=timescaledb \
-          -c ssl=on \
-          -c ssl_cert_file=/tmp/db.crt \
-          -c ssl_key_file=/tmp/db.key
+      - "shared_preload_libraries=timescaledb"
     healthcheck:
-      # Nota: pg_isready funciona por defecto aunque SSL esté activo
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 5
 
-  api:  
+  api:
     build: ./vuln-api
     container_name: api
     read_only: true
@@ -54,8 +45,7 @@ services:
     security_opt:
       - no-new-privileges:true
     environment:
-      # Añadimos ?sslmode=require al final de la URL
-      DATABASE_URL: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db-api:5432/${POSTGRES_DB}?sslmode=require"
+      DATABASE_URL: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db-api:5432/${POSTGRES_DB}?sslmode=disable"
     depends_on:
       db-api:
         condition: service_healthy

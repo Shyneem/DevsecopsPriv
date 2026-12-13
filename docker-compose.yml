@@ -23,7 +23,7 @@ services:
       - postgres_api_data:/var/lib/postgresql/data
       - ./db-init:/docker-entrypoint-initdb.d:ro
     networks:
-      - app-network
+      - db-network
     command:
       - "postgres"
       - "-c"
@@ -33,6 +33,20 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   api:
     build: ./vuln-api
@@ -50,7 +64,8 @@ services:
       db-api:
         condition: service_healthy
     networks:
-      - app-network
+      - back-network
+      - db-network
     restart: unless-stopped
     env_file:
       - .env
@@ -59,7 +74,20 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
 
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
   frontend:
     build:
       context: ./frontend
@@ -85,11 +113,31 @@ services:
         condition: service_healthy
     restart: unless-stopped
     networks:
-      - app-network
+      - front-network
+      - back-network
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 volumes:
   postgres_api_data:
 
 networks:
-  app-network:
+  front-network:
     driver: bridge
+  back-network:
+    driver: bridge
+  db-network:
+    driver: bridge
+    internal: true

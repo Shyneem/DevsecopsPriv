@@ -213,9 +213,9 @@ def sarif_level(severity: str) -> str:
     return "note"
 
 
-def build_sarif(findings: list[dict]) -> dict:
+def build_sarif(findings: list[dict], tool_names: tuple[str, ...] = TOOL_NAMES) -> dict:
     runs = []
-    for tool_name in TOOL_NAMES:
+    for tool_name in tool_names:
         tool_findings = [item for item in findings if item["tool"] == tool_name]
         rules = {}
         results = []
@@ -267,19 +267,25 @@ def build_sarif(findings: list[dict]) -> dict:
     }
 
 
-def write_reports(reports_dir: Path, findings: list[dict]) -> None:
+def write_reports(
+    reports_dir: Path,
+    findings: list[dict],
+    report_name: str = "sast-sca-report",
+    report_title: str = "SAST/SCA Security Report",
+    tool_names: tuple[str, ...] = TOOL_NAMES,
+) -> None:
     counts = Counter(item["severity"] for item in findings)
     summary = {
         "version": 1,
         "summary": {severity: counts.get(severity, 0) for severity in SEVERITIES},
         "findings": findings,
     }
-    (reports_dir / "sast-sca-report.json").write_text(
+    (reports_dir / f"{report_name}.json").write_text(
         json.dumps(summary, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
-    (reports_dir / "sast-sca-report.sarif").write_text(
-        json.dumps(build_sarif(findings), indent=2, ensure_ascii=False) + "\n",
+    (reports_dir / f"{report_name}.sarif").write_text(
+        json.dumps(build_sarif(findings, tool_names), indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
 
@@ -308,7 +314,7 @@ def write_reports(reports_dir: Path, findings: list[dict]) -> None:
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SAST/SCA Security Report</title>
+<title>{html.escape(report_title)}</title>
 <style>
 body {{ font: 16px system-ui, sans-serif; margin: 2rem; color: #17212b; }}
 table {{ border-collapse: collapse; width: 100%; }}
@@ -319,7 +325,7 @@ ul {{ display: flex; gap: 1.5rem; list-style: none; padding: 0; }}
 </style>
 </head>
 <body>
-<h1>SAST/SCA Security Report</h1>
+<h1>{html.escape(report_title)}</h1>
 <p>Findings: {len(findings)}</p>
 <ul>{counters}</ul>
 <table>
@@ -329,7 +335,7 @@ ul {{ display: flex; gap: 1.5rem; list-style: none; padding: 0; }}
 </body>
 </html>
 """
-    (reports_dir / "sast-sca-report.html").write_text(document, encoding="utf-8")
+    (reports_dir / f"{report_name}.html").write_text(document, encoding="utf-8")
 
 
 def generate_reports(reports_dir: Path) -> None:
@@ -337,9 +343,56 @@ def generate_reports(reports_dir: Path) -> None:
     write_reports(reports_dir, findings)
 
 
+def collect_image_findings(reports_dir: Path) -> list[dict]:
+    findings = []
+    images = (
+        ("vulnapp-api", "trivy-image-api.json"),
+        ("vulnapp-frontend", "trivy-image-frontend.json"),
+    )
+    for image_name, report_name in images:
+        report = read_report(reports_dir / report_name)
+        for result in report_list(report, "Results"):
+            for vulnerability in result.get("Vulnerabilities") or []:
+                package = vulnerability.get("PkgName", "package")
+                version = vulnerability.get("InstalledVersion", "")
+                title = vulnerability.get("Title") or vulnerability.get("VulnerabilityID")
+                fixed_version = vulnerability.get("FixedVersion")
+                fix_text = f"; fixed in {fixed_version}" if fixed_version else ""
+                vulnerability_id = vulnerability.get("VulnerabilityID")
+                findings.append(
+                    make_finding(
+                        "Trivy",
+                        "Container Image",
+                        vulnerability_id,
+                        normalize_severity(vulnerability.get("Severity")),
+                        f"{image_name}: {package} {version}: {title}{fix_text}",
+                        image_name,
+                        vulnerability_id=vulnerability_id,
+                    )
+                )
+    return findings
+
+
+def generate_image_scan_reports(reports_dir: Path) -> None:
+    findings = collect_image_findings(reports_dir)
+    write_reports(
+        reports_dir,
+        findings,
+        report_name="image-scan-report",
+        report_title="Container Image Scan Report",
+        tool_names=("Trivy",),
+    )
+
+
 def main() -> int:
-    reports_dir = Path(sys.argv[1] if len(sys.argv) > 1 else os.getenv("REPORTS_DIR", "reports"))
-    generate_reports(reports_dir)
+    arguments = sys.argv[1:]
+    image_scan_only = "--image-scan-only" in arguments
+    arguments = [argument for argument in arguments if argument != "--image-scan-only"]
+    reports_dir = Path(arguments[0] if arguments else os.getenv("REPORTS_DIR", "reports"))
+    if image_scan_only:
+        generate_image_scan_reports(reports_dir)
+    else:
+        generate_reports(reports_dir)
     return 0
 
 

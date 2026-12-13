@@ -284,7 +284,6 @@ jobs:
             ghcr.io/aquasecurity/trivy:0.69.3 image \
               --scanners vuln \
               --severity CRITICAL,HIGH,MEDIUM,LOW \
-              --ignore-unfixed \
               --format json \
               --output reports/trivy-image-api.json \
               --exit-code 0 \
@@ -309,11 +308,13 @@ jobs:
             ghcr.io/aquasecurity/trivy:0.69.3 image \
               --scanners vuln \
               --severity CRITICAL,HIGH,MEDIUM,LOW \
-              --ignore-unfixed \
               --format json \
               --output reports/trivy-image-frontend.json \
               --exit-code 0 \
               "vulnapp-frontend:${{ github.sha }}"
+
+      - name: Generate Container Image Scan Reports (JSON, SARIF, HTML)
+        run: python3 .github/scripts/export_sast_sca_reports.py --image-scan-only
 
       - name: Upload Container Scan Reports
         if: always()

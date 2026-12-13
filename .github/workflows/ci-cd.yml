@@ -368,6 +368,9 @@ jobs:
   stage-6-dast:
     name: "Stage 6: DAST Execution"
     runs-on: ubuntu-latest
+    env:
+      FRONTEND_HTTP_PORT: "18080"
+      FRONTEND_HTTPS_PORT: "18443"
     needs: [ stage-5-deploy-staging ]
     steps:
       - name: Checkout repository
@@ -390,7 +393,12 @@ jobs:
         env:
           REMOTE_STAGING_URL: ${{ secrets.STAGING_URL }}
         run: |
-          export STAGING_URL="${REMOTE_STAGING_URL:-https://localhost}"
+          if [ -n "$REMOTE_STAGING_URL" ]; then
+            STAGING_URL="$REMOTE_STAGING_URL"
+          else
+            STAGING_URL="https://localhost:${FRONTEND_HTTPS_PORT}"
+          fi
+          export STAGING_URL
           python3 .github/scripts/verify_runtime_security.py
 
       - name: DAST — OWASP ZAP Baseline Scan
@@ -398,7 +406,11 @@ jobs:
           REMOTE_STAGING_URL: ${{ secrets.STAGING_URL }}
         run: |
           sudo chown 1000:1000 reports
-          ZAP_TARGET="${REMOTE_STAGING_URL:-https://host.docker.internal}"
+          if [ -n "$REMOTE_STAGING_URL" ]; then
+            ZAP_TARGET="$REMOTE_STAGING_URL"
+          else
+            ZAP_TARGET="https://host.docker.internal:${FRONTEND_HTTPS_PORT}"
+          fi
           echo "[+] Running OWASP ZAP Baseline Scan against ${ZAP_TARGET}..."
           docker run --rm \
             --user 1000:1000 \

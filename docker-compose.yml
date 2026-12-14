@@ -5,7 +5,7 @@ services:
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m
-      - /var/run/postgresql:rw,noexec,nosuid,size=16m,uid=70,gid=70,mode=3770
+      - /var/run/postgresql:rw,noexec,nosuid,size=16m,mode=3770
     cap_drop:
       - ALL
     cap_add:
@@ -53,7 +53,7 @@ services:
     container_name: api
     read_only: true
     tmpfs:
-      - /tmp:rw,noexec,nosuid,size=64m,uid=10001,gid=10001,mode=1770
+      - /tmp:rw,noexec,nosuid,size=64m,mode=1777
     cap_drop:
       - ALL
     security_opt:
@@ -101,7 +101,7 @@ services:
       - "${FRONTEND_HTTPS_PORT:-443}:8443"
     read_only: true
     tmpfs:
-      - /tmp:rw,noexec,nosuid,size=64m,uid=101,gid=101,mode=1770
+      - /tmp:rw,noexec,nosuid,size=64m,mode=1777
     cap_drop:
       - ALL
     security_opt:

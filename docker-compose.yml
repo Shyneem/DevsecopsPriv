@@ -97,7 +97,7 @@ services:
     env_file:
       - .env
     ports:
-      - "${FRONTEND_HTTPS_PORT:-8104}:443"
+      - "${FRONTEND_HTTPS_PORT:-8104}:8443"
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m,mode=1777

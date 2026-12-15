@@ -51,7 +51,7 @@ echo "[+] Launching Staging containers via Docker Compose..."
 docker compose up -d --build
 
 echo "[+] Waiting for Staging services (db-api, api, frontend) to become ready..."
-STAGING_HTTPS_PORT="${FRONTEND_HTTPS_PORT:-8444}"
+STAGING_HTTPS_PORT="${FRONTEND_HTTPS_PORT:-443}"
 for attempt in $(seq 1 36); do
   API_HEALTH="$(docker inspect --format='{{if .State.Health}}{{.State.Health.Status}}{{else}}starting{{end}}' api 2>/dev/null || echo 'starting')"
   HTTP_CODE="$(curl -k -s -o /dev/null -w '%{http_code}' "https://localhost:${STAGING_HTTPS_PORT}/" || echo '000')"

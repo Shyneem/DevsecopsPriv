@@ -6,8 +6,8 @@ RUN npm ci --ignore-scripts
 
 COPY --chown=node:node . .
 
-ARG VITE_API_URL
-ARG VITE_BASE=/
+ARG VITE_BASE=/grupo4/
+ARG VITE_API_URL=/grupo4/api
 ENV VITE_BASE=$VITE_BASE
 ENV VITE_API_URL=$VITE_API_URL
 

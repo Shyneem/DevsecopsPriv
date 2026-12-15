@@ -92,6 +92,7 @@ services:
     build:
       context: ./frontend
       args:
+        - VITE_BASE=${VITE_BASE}
         - VITE_API_URL=${VITE_API_URL}
     container_name: frontend
     env_file:
